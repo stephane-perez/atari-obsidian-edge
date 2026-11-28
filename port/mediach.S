@@ -14,6 +14,8 @@
  *
  *	This file is distributed under the GPL, version 2 or at your
  *	option any later version.  See DOC/LICENSE.TXT for details.
+ *
+ *	Modified for Obsidian Edge (November 2026): ColdFire-compatible instructions
  */
 
 hdv_bpb		= 0x472
@@ -33,9 +35,10 @@ E_CHNG		= -14
 __mediach:
 	move.l	4(%sp),%d0
 	move.w	%d0,drive
-	add.b	#'A',%d0
+	addi.l	#'A',%d0			/* (ColdFire has no add.b) */
 	move.b	%d0,fspec
-	movem.l	%d2/%a2,-(%sp)		/* the traps may clobber d0-d2/a0-a2 */
+	lea	-8(%sp),%sp		/* the traps may clobber d0-d2/a0-a2 */
+	movem.l	%d2/%a2,(%sp)		/* (ColdFire: no movem to -(sp)) */
 
 	move.l	#1,-(%sp)		/* Super(1): already in supervisor mode? */
 	move.w	#0x20,-(%sp)
@@ -73,7 +76,8 @@ __mediach:
 	trap	#1
 	addq.l	#6,%sp
 3:
-	movem.l	(%sp)+,%d2/%a2
+	movem.l	(%sp),%d2/%a2
+	lea	8(%sp),%sp
 	moveq	#0,%d0
 	rts
 
@@ -81,22 +85,32 @@ __mediach:
  * supervisor mode: install / remove the hooks
  */
 install:
-	move.l	hdv_bpb,old_bpb
-	move.l	hdv_rw,old_rw
-	move.l	hdv_mediach,old_mediach
-	move.l	#new_bpb,hdv_bpb
-	move.l	#new_rw,hdv_rw
-	move.l	#new_mediach,hdv_mediach
-	st	hooked
+	move.l	hdv_bpb,%a0		/* (ColdFire: no memory to memory moves) */
+	move.l	%a0,old_bpb
+	move.l	hdv_rw,%a0
+	move.l	%a0,old_rw
+	move.l	hdv_mediach,%a0
+	move.l	%a0,old_mediach
+	lea	new_bpb,%a0
+	move.l	%a0,hdv_bpb
+	lea	new_rw,%a0
+	move.l	%a0,hdv_rw
+	lea	new_mediach,%a0
+	move.l	%a0,hdv_mediach
+	moveq	#-1,%d1
+	move.b	%d1,hooked
 	rts
 
 remove:
 	tst.b	hooked
 	beq.s	1f
-	move.l	old_bpb,hdv_bpb
-	move.l	old_rw,hdv_rw
-	move.l	old_mediach,hdv_mediach
-	sf	hooked
+	move.l	old_bpb,%a0
+	move.l	%a0,hdv_bpb
+	move.l	old_rw,%a0
+	move.l	%a0,hdv_rw
+	move.l	old_mediach,%a0
+	move.l	%a0,hdv_mediach
+	clr.b	hooked
 1:	rts
 
 /*

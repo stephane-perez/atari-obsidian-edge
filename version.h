@@ -10,6 +10,13 @@
  *	Modified for Obsidian Edge (November 2026): version of the fork (0.1.0), BETA/expiry removed
  *
  *	Modified for Obsidian Edge (November 2026): version 0.1.0
+ *
+ *	Modified for Obsidian Edge (November 2026): CPU_TAG
  */
 
 #define PROGRAM_VERSION	"0.1.0"
+
+/* the processor of the build (Makefile, CPU=...): "" for the 68000 one */
+#ifndef CPU_TAG
+#define CPU_TAG			""
+#endif

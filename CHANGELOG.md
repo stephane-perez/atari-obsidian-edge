@@ -66,6 +66,16 @@ User-visible changes are also summarised, in plain ASCII for the Atari, in
   and "Serial number" fields are gone.
 
 ### Added
+- Builds for other processors: `make CPU=68020-60|68030|68060|coldfire`
+  (FireBee), one zip each, named after the processor, which the About box
+  and the Obsidian Mirror banner show after the version (`0.1.0-030`). The
+  CI builds them all. libcmini is built for every processor the cross
+  compiler has. ColdFire: the assembler routines it cannot run (memory copy
+  and compare, cold boot) have C versions (`port/cfport.c`), and
+  `mediach.S` and `xhdi.S` use instructions that both families have.
+  Tested in Hatari (TT, 68030 and 68060, EmuTOS): Optimize gives the same
+  image as the 68000 build and Diamond Edge 2.57. The ColdFire build is
+  not tested (no FireBee emulator).
 - CI: static checks with clang (`tools/clang_check.py`): any clang warning,
   and any comparison between a `short` and an `unsigned short` (16 bits in
   Lattice C, `int` in GCC: the cause of the FAT end-of-chain bug), fails

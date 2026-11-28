@@ -1,5 +1,5 @@
-Obsidian Edge @VERSION@
-===================
+Obsidian Edge @VERSION@ (for the @CPU@ processor)
+=================================================
 
 Disk management utility for Atari ST/STE/TT/Falcon (FAT12/FAT16),
 derived from Diamond Edge 2.57 (GPL release by Roger Burrows).

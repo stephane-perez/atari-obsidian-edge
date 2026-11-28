@@ -47,6 +47,17 @@ with GCC (`m68k-atari-mint`) and libcmini. See `README.md`, `port/README.md`
 - `dmirror/dmirror.c` duplicates much of `medic1.c`/`opt2.c` (fix both).
 - Lattice `fopen(..., "ra")` removed CRs; the GCC libraries do not.
 
+## Processors
+
+- `make CPU=68000|68020-60|68030|68060|coldfire` (zip and version suffix
+  `-020-060`, `-030`, `-060`, `-coldfire`). ColdFire: no `dbra`, `cmpm`,
+  byte/word arithmetic on data registers, `movem` to `-(sp)`, memory to
+  memory or immediate to absolute moves, `st`/`sf` on memory; assembler
+  that must run there is checked with `m68k-atari-mint-gcc -mcpu=5475 -c`.
+  Hatari cannot run the ColdFire build. In Hatari's Falcon mode the mouse
+  does not reach the requested positions; use `--machine tt --cpulevel 3|6`
+  (screen 1280x960: press Return for default buttons).
+
 ## Testing (Hatari)
 
 - `make smoke-test EMUTOS=<etos512uk.img>`: start-up and menus only.

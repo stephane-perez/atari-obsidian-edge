@@ -97,6 +97,23 @@ make zip        # build/obsidian-edge-<version>.zip, ready to copy to the Atari
 make LIBC=mintlib BUILD=build/mintlib   # the same with MiNTLib, for comparison
 ```
 
+### Builds for other processors
+
+`make CPU=<cpu> zip` builds for another processor; the zip, the version shown
+by the About box and by Obsidian Mirror, and `README.TXT` name it:
+
+| `CPU=` | For | Zip |
+|---|---|---|
+| `68000` (default) | every machine | `obsidian-edge-<version>.zip` |
+| `68020-60` | 68020 to 68060 (one program) | `…-020-060.zip` |
+| `68030` | TT, Falcon | `…-030.zip` |
+| `68060` | 68060 boards (CT60…) | `…-060.zip` |
+| `coldfire` | FireBee (MCF5475) | `…-coldfire.zip` |
+
+libcmini is built for the 68000, 68020-60 and ColdFire (`scripts/get-libcmini.sh`);
+the 68030 and 68060 programs use the 68020-60 libraries. The ColdFire build
+replaces the assembler routines it cannot run by C versions (`port/cfport.c`).
+
 ### Testing in Hatari
 
 `make smoke-test EMUTOS=/path/to/etos512uk.img` runs `tools/smoke_test.py`:

@@ -12,6 +12,8 @@
  *
  *	This file is distributed under the GPL, version 2 or at your
  *	option any later version.  See DOC/LICENSE.TXT for details.
+ *
+ *	Modified for Obsidian Edge (November 2026): ColdFire-compatible instructions
  */
 
 	.text
@@ -20,11 +22,13 @@
 
 _oe_xhdi_version:
 	move.l	4(%sp),%a0
-	movem.l	%d2-%d7/%a2-%a6,-(%sp)
+	lea	-44(%sp),%sp		/* (ColdFire: no movem to -(sp)) */
+	movem.l	%d2-%d7/%a2-%a6,(%sp)
 	clr.w	-(%sp)			/* XHGetVersion */
 	jsr	(%a0)
 	addq.l	#2,%sp
-	movem.l	(%sp)+,%d2-%d7/%a2-%a6
+	movem.l	(%sp),%d2-%d7/%a2-%a6
+	lea	44(%sp),%sp
 	rts
 
 _oe_xhdi_inqdev2:
@@ -32,7 +36,8 @@ _oe_xhdi_inqdev2:
 	move.l	8(%sp),%d0		/* dev */
 	move.l	12(%sp),%d1		/* start */
 	move.l	16(%sp),%a1		/* partid */
-	movem.l	%d2-%d7/%a2-%a6,-(%sp)
+	lea	-44(%sp),%sp		/* (ColdFire: no movem to -(sp)) */
+	movem.l	%d2-%d7/%a2-%a6,(%sp)
 	move.l	%a1,-(%sp)		/* partid */
 	clr.l	-(%sp)			/* blocks */
 	clr.l	-(%sp)			/* bpb */
@@ -43,5 +48,6 @@ _oe_xhdi_inqdev2:
 	move.w	#12,-(%sp)		/* XHInqDev2 */
 	jsr	(%a0)
 	lea	28(%sp),%sp
-	movem.l	(%sp)+,%d2-%d7/%a2-%a6
+	movem.l	(%sp),%d2-%d7/%a2-%a6
+	lea	44(%sp),%sp
 	rts

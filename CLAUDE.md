@@ -50,7 +50,13 @@ with GCC (`m68k-atari-mint`) and libcmini. See `README.md`, `port/README.md`
 ## Processors
 
 - `make CPU=68000|68020-60|68030|68060|coldfire` (zip and version suffix
-  `-020-060`, `-030`, `-060`, `-coldfire`). ColdFire: no `dbra`, `cmpm`,
+  `-020-060`, `-030`, `-060`, `-coldfire`). **Owner's rule: do not add the
+  processor to the version shown in the About box** (`CPU_TAG` appended to
+  `PROGRAM_VERSION` in rsc.c): the dialog title is no longer centred. The
+  processor goes in the zip name and `README.TXT` only. Builds up to 0.1.0
+  still show it; remove `CPU_TAG` from the About box (and check the Obsidian
+  Mirror banner) with the next change to the code, and look at the About
+  box in Hatari before delivering. ColdFire: no `dbra`, `cmpm`,
   byte/word arithmetic on data registers, `movem` to `-(sp)`, memory to
   memory or immediate to absolute moves, `st`/`sf` on memory; assembler
   that must run there is checked with `m68k-atari-mint-gcc -mcpu=5475 -c`.

@@ -12,6 +12,9 @@
  *	Modified for Obsidian Edge (November 2026): all the line offsets of a text block initialised
  *
  *	Modified for Obsidian Edge (November 2026): CR of CR LF line ends removed
+ *
+ *	Modified for Obsidian Edge (December 2026): buffered reading (libcmini's
+ *	fgetc() makes one GEMDOS call per character)
  */
 
 /*
@@ -31,6 +34,7 @@
 #include <portab.h>
 #include <string.h>
 #include <vdi.h>
+#include <osbind.h>
 
 #include "edge.h"
 #include "edgedefs.h"
@@ -79,17 +83,36 @@ MLOCAL long hwm;					/* furthest we have read so far in file */
 MLOCAL TEXTBLOCK *root;
 MLOCAL int internal_error;
 
+/*
+ *	buffered reading: libcmini's fgetc() calls Fread() for each character
+ */
+#define VBUFSIZE	4096
+typedef struct {
+	short handle;
+	long base;					/* file offset of buf[0] */
+	long len;					/* bytes in buf */
+	long pos;					/* next byte in buf */
+	char buf[VBUFSIZE];
+} VFILE;
+MLOCAL VFILE vfile;
+
+PRIVATE VFILE *vopen(char *name);
+PRIVATE void vclose(VFILE *f);
+PRIVATE int vgetc(VFILE *f);
+PRIVATE long vtell(VFILE *f);
+PRIVATE int vseek(VFILE *f,long offset);
+
 
 /*
  *	function prototypes
  */
-PRIVATE int do_line(FILE *f,int linenum);
-PRIVATE void do_page(FILE *f,int lines);
+PRIVATE int do_line(VFILE *f,int linenum);
+PRIVATE void do_page(VFILE *f,int lines);
 PRIVATE void free_textblock(void);
 PRIVATE int get_fkey(void);
-PRIVATE int moveto(FILE *f,long linenum);
-PRIVATE int update_textblock(FILE *f);
-PRIVATE int vgets_nl(char *temp,FILE *t);
+PRIVATE int moveto(VFILE *f,long linenum);
+PRIVATE int update_textblock(VFILE *f);
+PRIVATE int vgets_nl(char *temp,VFILE *t);
 
 
 /*
@@ -99,7 +122,7 @@ PRIVATE int vgets_nl(char *temp,FILE *t);
 PUBLIC void view_file(char *namein,short draw)
 {
 int rc;
-FILE *f;
+VFILE *f;
 static GRECT rect1, rect2;				/* we only evaluate them once */
 char fname[MAX_PATHNAME];
 static char title[MAX_DISPLAYSIZE];		/* it's a window title */
@@ -126,7 +149,7 @@ long saveline;
 	else if (get_existing_fname(fname,app_path,"",text[VIEW_FSEL].ob_spec) == 0)
 		return;
 
-	if ((f=fopen(fname,"ra")) == NULL) {
+	if ((f=vopen(fname)) == NULL) {
 		error(-1L,OPEN,fname);
 		return;
 	}
@@ -196,7 +219,7 @@ long saveline;
 	mouse_on();
 	wind_update(END_MCTRL);
 	wind_update(END_UPDATE);
-	fclose(f);
+	vclose(f);
 
 	free_textblock();
 
@@ -210,7 +233,7 @@ long saveline;
 /*
  *	read & display a line of text
  */
-PRIVATE int do_line(FILE *f,int linenum)
+PRIVATE int do_line(VFILE *f,int linenum)
 {
 char temp[MAX_DISPLAYSIZE], *p;
 
@@ -230,7 +253,7 @@ char temp[MAX_DISPLAYSIZE], *p;
 /*
  *	read & display a page of text
  */
-PRIVATE void do_page(FILE *f,int lines)
+PRIVATE void do_page(VFILE *f,int lines)
 {
 int i;
 
@@ -303,7 +326,7 @@ short dummy;
 /*
  *	move to specified line number within file
  */
-PRIVATE int moveto(FILE *f,long linenum)
+PRIVATE int moveto(VFILE *f,long linenum)
 {
 long offset;
 int blocknum, blockpos;
@@ -317,7 +340,7 @@ TEXTBLOCK *t;
 	if (t) {
 		offset = t->tb_offset[blockpos];
 		if (offset >= 0) {
-			if (fseek(f,offset,SEEK_SET) >= 0) {
+			if (vseek(f,offset) >= 0) {
 				curline = linenum;
 				return 0;
 			}
@@ -333,13 +356,13 @@ TEXTBLOCK *t;
  *		returns	0	ok
  *				-1	error occurred
  */
-PRIVATE int update_textblock(FILE *f)
+PRIVATE int update_textblock(VFILE *f)
 {
 long offset, *lptr;
 int n, blocknum, blockpos;
 TEXTBLOCK *current, *prev;
 
-	offset = ftell(f);
+	offset = vtell(f);
 	if (offset < 0) {
 		//	form_alert(1,"[3][ftell() failed!][Ouch]");
 		return -1;
@@ -380,9 +403,9 @@ TEXTBLOCK *current, *prev;
  *		returns	-1	eof reached
  *				>=0	length of string
  */
-PRIVATE int vgets_nl(char *text,FILE *f)
+PRIVATE int vgets_nl(char *text,VFILE *f)
 {
-int len;
+int len, c;
 
 	*text = '\0';
 
@@ -394,7 +417,15 @@ int len;
 		}
 		hwm = curline;
 	}
-	if (!fgets(text,MAX_DISPLAYSIZE-1,f)) {
+	for (len = 0; len < MAX_DISPLAYSIZE-2; ) {
+		if ((c=vgetc(f)) < 0)
+			break;
+		text[len++] = c;
+		if (c == '\n')
+			break;
+	}
+	text[len] = '\0';
+	if (len == 0) {
 		filelines = curline;
 		return -1;
 	}
@@ -409,4 +440,56 @@ int len;
 		text[--len] = '\0';
 
 	return len;
+}
+
+/*
+ *	buffered file reading
+ */
+PRIVATE VFILE *vopen(char *name)
+{
+long h;
+
+	if ((h=Fopen(name,0)) < 0)
+		return NULL;
+	vfile.handle = (short)h;
+	vfile.base = vfile.len = vfile.pos = 0L;
+	return &vfile;
+}
+
+PRIVATE void vclose(VFILE *f)
+{
+	Fclose(f->handle);
+}
+
+PRIVATE int vgetc(VFILE *f)
+{
+long n;
+
+	if (f->pos >= f->len) {					/* the GEMDOS position is base+len */
+		n = Fread(f->handle,(long)VBUFSIZE,f->buf);
+		if (n <= 0)
+			return -1;
+		f->base += f->len;
+		f->len = n;
+		f->pos = 0L;
+	}
+	return (unsigned char)f->buf[f->pos++];
+}
+
+PRIVATE long vtell(VFILE *f)
+{
+	return f->base + f->pos;
+}
+
+PRIVATE int vseek(VFILE *f,long offset)
+{
+	if ((offset >= f->base) && (offset <= f->base+f->len)) {
+		f->pos = offset - f->base;			/* already in the buffer */
+		return 0;
+	}
+	if (Fseek(offset,f->handle,0) != offset)
+		return -1;
+	f->base = offset;
+	f->len = f->pos = 0L;
+	return 0;
 }

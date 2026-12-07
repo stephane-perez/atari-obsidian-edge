@@ -7,6 +7,8 @@ history: https://github.com/stephane-perez/atari-obsidian-edge
 
 Since v0.1.0
 ------------
+  . help files and View File are displayed much faster
+
   . Undelete finds the deleted files of disks written on a PC (or
     any system with long file names)
 

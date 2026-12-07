@@ -19,6 +19,8 @@ Since v0.1.0
   . files whose FAT chain ends with $FFF8 to $FFFE (allowed by the
     FAT specification) are no longer reported as bad FAT entries
 
+  . Alt-I, Alt-M, Alt-A and Alt-P work on every keyboard layout
+
   . "Obsidian Edge" instead of "Diamond Edge" in the dialogs, the
     alerts and the help files
 

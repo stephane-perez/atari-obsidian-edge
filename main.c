@@ -14,6 +14,8 @@
  *	Modified for Obsidian Edge (November 2026): compiler warnings fixed
  *
  *	Modified for Obsidian Edge (December 2026): menu items handled whatever their menu
+ *
+ *	Modified for Obsidian Edge (December 2026): Alt shortcuts of the buttons follow the keyboard layout
  */
 
 /*
@@ -507,26 +509,30 @@ int rc;
 //		if ((key != ALT_W) && (key != CNTRL_Q))
 //			return;
 
-	switch(key) {
 	/*
-	 *	the following keyboard shortcuts are otherwise selected via buttons
+	 *	the following keyboard shortcuts are otherwise selected via buttons;
+	 *	the letter is that of the keyboard's layout (Keytbl), as for the menu
+	 *	shortcuts, not that of a QWERTY scan code: Alt-M is the M key of an
+	 *	AZERTY keyboard too
 	 */
-	case ALT_I:
-		do_diskinfo();
-		break;
+	if (keystate == K_ALT) {
+		switch(stdkey(key)) {
+		case 'I':
+			do_diskinfo();
+			return;
+		case 'M':
+			do_diskmap();
+			return;
+		case 'A':
+			do_chart(-1);
+			return;
+		case 'P':
+			do_infoprint();
+			return;
+		}
+	}
 
-	case ALT_M:
-		do_diskmap();
-		break;
-
-	case ALT_A:
-		do_chart(-1);
-		break;
-
-	case ALT_P:
-		do_infoprint();
-		break;
-
+	switch(key) {
 	/*
 	 *	these are here because there is (at the moment) no function key
 	 *	mapping in menu_keyshort() ... 

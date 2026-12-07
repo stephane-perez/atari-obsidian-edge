@@ -12,6 +12,11 @@ User-visible changes are also summarised, in plain ASCII for the Atari, in
 ## [Unreleased]
 
 ### Fixed
+- Keyboard shortcuts of the buttons (Alt-I Disk Info, Alt-M Frag Map, Alt-A
+  All Info, Alt-P Print) were QWERTY scan codes: on an AZERTY keyboard Alt-M
+  and Alt-A did nothing. They now use the letter of the keyboard's layout
+  (Keytbl), like the menu shortcuts. Tested in Hatari with the French
+  TOS 1.04.
 - Partitioning, Restore SCSI Mirror: disks with a DOS (MBR) or GPT partition
   table (EmuTOS, HDDriver, PC-formatted CompactFlash and SD cards) are now
   refused with a message. Their sector 0 was read as an Atari (AHDI) root

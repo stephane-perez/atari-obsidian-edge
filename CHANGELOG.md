@@ -36,6 +36,10 @@ User-visible changes are also summarised, in plain ASCII for the Atari, in
   BGM partition and leaves every sector of the F32 one untouched.
 
 ### Changed
+- Menus: the program tells the menu items apart by their object number
+  alone, whatever menu they are in, so the menus can be reorganised in
+  `EDGE.RSC` (e.g. "Partition Hard Disk" moved from Medic to Utility)
+  without changing the code; `edge.h` must be regenerated with the resource.
 - `EDGE.RSC` (edited with `tools/rsc_patch.py`): "Diamond Edge" replaced by
   "Obsidian Edge" in the alerts GEN_CHGRES_ALERT, GEN_NOHNDL_ALERT,
   GEN_INSTAL_ALERT, REG_WARNING and VL_BADVAL_ALERT, the Preferences dialog

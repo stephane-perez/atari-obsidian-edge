@@ -817,3 +817,7 @@
 #define F32_KEEP_ALERT   73  /* Alert-string */
 
 #define F32_REBUILD_ALERT 74  /* Alert-string */
+
+#define DM_NOMEM_ALERT   75  /* Alert-string */
+
+#define DM_ABORT_ALERT   76  /* Alert-string */

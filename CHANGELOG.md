@@ -13,6 +13,17 @@ User-visible changes are also summarised, in plain ASCII for the Atari, in
 
 ### Fixed
 
+- Frag Map: a folder whose cluster chain loops, or a folder entry pointing
+  to one of its own ancestors, made the map allocate memory until none was
+  left, then show "Not enough memory" alerts again and again (only a reset
+  got out). Both are now reported as disk errors (run Medic), and folders
+  nested deeper than 20 levels no longer overflow the directory table.
+- Frag Map: the "Not enough memory" alert has Continue (skip that folder) and
+  Abort buttons; Esc (or Control-C) interrupts the map. Both say the map was
+  interrupted.
+- The processor is no longer shown in the About box nor in the Obsidian
+  Mirror banner (only in the zip name and README.TXT).
+
 - Dates are shown with four-digit years (DD/MM/YYYY), in Create CRC file,
   Validate, Undelete and everywhere `decode_date_time()` is used.
 - Undelete: the list lines have buffers of their own (long lines could

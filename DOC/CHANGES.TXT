@@ -7,6 +7,10 @@ history: https://github.com/stephane-perez/atari-obsidian-edge
 
 Since v0.1.0
 ------------
+  . Frag Map: a folder that loops on itself is reported as a disk
+    error instead of endless "Not enough memory" alerts; that alert
+    has an Abort button, and Esc interrupts the map
+
   . dates are shown with four-digit years (DD/MM/YYYY)
 
   . Obsidian Mirror has the same version as Obsidian Edge

@@ -14,6 +14,8 @@
  *	Modified for Obsidian Edge (November 2026): compiler warnings fixed
  *
  *	Modified for Obsidian Edge (November 2026): processor in the version
+ *
+ *	Modified for Obsidian Edge (December 2026): processor no longer in the version
  */
 
 /*
@@ -627,7 +629,7 @@ CICONBLK *icon;
 	ictype = about[MEDICIC].ob_type;
 	about[AB2DB3].ob_spec = icspec;
 	about[AB2DB3].ob_type = ictype;
-	about[ABVERSION].ob_spec = PROGRAM_VERSION CPU_TAG;
+	about[ABVERSION].ob_spec = PROGRAM_VERSION;
 
 
 	/******setting up prefs*************/

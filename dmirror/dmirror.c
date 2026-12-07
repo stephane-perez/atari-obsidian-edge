@@ -23,6 +23,8 @@
  *	Modified for Obsidian Edge (November 2026): all end-of-chain values
  *
  *	Modified for Obsidian Edge (November 2026): processor in the version
+ *
+ *	Modified for Obsidian Edge (December 2026): processor no longer in the version
  *		of cluster numbers with the end-of-chain and bad-cluster marks
  */
 
@@ -215,7 +217,7 @@ char *p, temp[200];
 	sprintf(app_path,DM_PATH,'A'+boot);
 
 	printf("\r\x1bp                                    \n");	/* inverse video */
-	printf("  Obsidian Mirror v%-14.14s   \n",PROGRAM_VERSION CPU_TAG);
+	printf("  Obsidian Mirror v%-14.14s   \n",PROGRAM_VERSION);
 	printf("    based on Diamond Mirror by      \n");
 	printf("    \275 1992-2003 Roger Burrows       \n");
 	printf(" based on code by Robert D. Luneski \n");

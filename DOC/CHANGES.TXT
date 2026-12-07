@@ -7,6 +7,9 @@ history: https://github.com/stephane-perez/atari-obsidian-edge
 
 Since v0.1.0
 ------------
+  . Undelete finds the deleted files of disks written on a PC (or
+    any system with long file names)
+
   . Frag Map: a folder that loops on itself is reported as a disk
     error instead of endless "Not enough memory" alerts; that alert
     has an Abort button, and Esc interrupts the map

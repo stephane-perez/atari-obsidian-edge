@@ -13,6 +13,11 @@ User-visible changes are also summarised, in plain ASCII for the Atari, in
 
 ### Fixed
 
+- Undelete found no deleted file on disks written by VFAT systems (Windows,
+  Linux, mtools, MiNT...): they store the creation time in the "reserved"
+  bytes of the directory entry, and Undelete took every such entry for
+  garbage (also in Diamond Edge 2.57).
+
 - Frag Map: a folder whose cluster chain loops, or a folder entry pointing
   to one of its own ancestors, made the map allocate memory until none was
   left, then show "Not enough memory" alerts again and again (only a reset

@@ -24,6 +24,9 @@
  *	Modified for Obsidian Edge (November 2026): all end-of-chain values
  *
  *	Modified for Obsidian Edge (December 2026): four-digit years; list lines in buffers of their own
+ *
+ *	Modified for Obsidian Edge (December 2026): deleted files of disks written
+ *	by VFAT systems are found
  *		of cluster numbers with the end-of-chain and bad-cluster marks
  */
 
@@ -1359,19 +1362,18 @@ int was_hidden;
 PRIVATE int garbage(DIRENTRY *dir)
 {
 char *temp;
-int i, n, ngarbage = 0;
+int i, ngarbage = 0;
 short start;
 long fsize;
 
 	if (dir->attr & BADATTR_MASK)
 		ngarbage++;
 
-	for (i = 0, n = 0, temp = dir->reserved; i < sizeof(dir->reserved); i++)
-		if (*temp++)
-			n++;
-	if (n)
-		ngarbage++;
-
+	/*
+	 *	the 'reserved' bytes are not checked: VFAT systems (Windows, Linux,
+	 *	mtools, MiNT...) store the creation time and access date there, and
+	 *	every deleted file of such a disk was rejected as garbage
+	 */
 	for (i = 1, temp = (char *)dir; i < NAME_LENGTH; i++)
 		if (!ascii[*temp++])
 			ngarbage++;

@@ -10,6 +10,8 @@
  *	Modified for Obsidian Edge (November 2026): demo version removed
  *
  *	Modified for Obsidian Edge (November 2026): compiler warnings fixed
+ *
+ *	Modified for Obsidian Edge (December 2026): four-digit years
  */
 
 /*
@@ -648,22 +650,22 @@ char d[20], t[20], date_sep, ampm;
 	if (!isprint(date_sep))
 		date_sep = DEFAULT_DT_SEPARATOR;	/* default if all else fails */
 
-	year = (1980 + (date>>9)) % 100;		/* two-digit year ... */
+	year = 1980 + (date>>9);				/* four-digit year */
 	month = (date>>5) & 0x0f;
 	day = date & 0x1f;
 
 	switch((idt_value>>8)&0x03) {
 	case _IDT_MDY:
-		sprintf(d,"%02d%c%02d%c%02d ",month,date_sep,day,date_sep,year);
+		sprintf(d,"%02d%c%02d%c%04d ",month,date_sep,day,date_sep,year);
 		break;
 	case _IDT_DMY:
-		sprintf(d,"%02d%c%02d%c%02d ",day,date_sep,month,date_sep,year);
+		sprintf(d,"%02d%c%02d%c%04d ",day,date_sep,month,date_sep,year);
 		break;
 	case _IDT_YDM:
-		sprintf(d,"%02d%c%02d%c%02d ",year,date_sep,day,date_sep,month);
+		sprintf(d,"%04d%c%02d%c%02d ",year,date_sep,day,date_sep,month);
 		break;
 	default:						/* i.e. _IDT_YMD or some kind of bug ... */
-		sprintf(d,"%02d%c%02d%c%02d ",year,date_sep,month,date_sep,day);
+		sprintf(d,"%04d%c%02d%c%02d ",year,date_sep,month,date_sep,day);
 		break;
 	}
 

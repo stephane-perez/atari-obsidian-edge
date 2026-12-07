@@ -22,6 +22,8 @@
  *	Modified for Obsidian Edge (November 2026): VFAT long file names
  *
  *	Modified for Obsidian Edge (November 2026): all end-of-chain values
+ *
+ *	Modified for Obsidian Edge (December 2026): four-digit years; list lines in buffers of their own
  *		of cluster numbers with the end-of-chain and bad-cluster marks
  */
 
@@ -89,6 +91,7 @@ MLOCAL short lastsel, numentry;
 MLOCAL short ubarrange, utype;
 MLOCAL long findoff;
 MLOCAL char ssearch[MAX_FILENAME];
+MLOCAL char ulinebuf[ULINE15-ULINE0+1][MAX_DISPLAYSIZE];	/* text of the list lines */
 MLOCAL char *curdirbuf;		/* ptr to buffer containing directory currently being examined */
 MLOCAL char *endpoint;
 MLOCAL DELENTRY *ddir;
@@ -130,8 +133,10 @@ TEDINFO *temp;
 	temp = (TEDINFO *) undel[USMASK].ob_spec;
 	strcpy(temp->te_ptext,"");
 	ubarrange = undel[UBARBACK].ob_height - undel[UBARTOP].ob_height;
-	for (j = ULINE0; j <= ULINE15; j++)
-		strcpy(undel[j].ob_spec,"");
+	for (j = ULINE0; j <= ULINE15; j++) {
+		ulinebuf[j-ULINE0][0] = '\0';
+		undel[j].ob_spec = ulinebuf[j-ULINE0];	/* see load_ulines() */
+	}
 	ddir = NULL;
 
 	/*
@@ -317,10 +322,20 @@ char str[MAX_DISPLAYSIZE];
 		topline = start;
 
 	for (j = 0; j < display_lines; j++) {
+		/*
+		 *	the lines get buffers of their own: the strings of the resource
+		 *	file are only as long as the text they had (53 or 54 bytes), and
+		 *	a longer line overwrote the next string
+		 */
+		if (undel[ULINE0+j].ob_spec != ulinebuf[j]) {
+			ulinebuf[j][0] = '\0';
+			undel[ULINE0+j].ob_spec = ulinebuf[j];
+		}
 		idx = topline + j;
 		if (idx < numentry) {
 			get_uinfo(ddir[idx].entry);
 			load_finfo_to_string(str,&ddir[idx]);
+			str[MAX_DISPLAYSIZE-1] = '\0';
 			strcpy(undel[ULINE0+j].ob_spec,str);
 			if (ddir[idx].undel)
 				undel[ULINE0+j].ob_state |= SELECTED;
@@ -364,9 +379,16 @@ char dt_str[20], recstr[20];
 	*d = '\0';
 
 	decode_date_time(dt_str,finfo.date,finfo.time,opt.datemode);
+	for (p = dt_str+strlen(dt_str); (p > dt_str) && (p[-1] == ' '); )
+		*--p = '\0';					/* no trailing blanks: the line is long enough */
 
+	/*
+	 *	four-digit years: the size takes 9 columns instead of 10 (a file of
+	 *	1 GB or more takes one more), so that the line still fits in the
+	 *	54 columns of the list with a 24-hour time
+	 */
 	if (finfo.attr & FA_SUBDIR) {
-		sprintf(temp,"%c %-8s.%3s            %s",
+		sprintf(temp,"%c %-8s.%3s           %s",
 				FOLDER_INDICATOR,nm,ext,dt_str);
 	} else {
 		if (de->recover == 0)
@@ -374,7 +396,7 @@ char dt_str[20], recstr[20];
 		else if (de->tot == de->recover)
 			sprintf(recstr,"%-6.6s",(char *)text[MISC_YES].ob_spec);
 		else sprintf(recstr,"%5d/%-5d",de->recover,de->tot);
-		sprintf(temp,"  %-8s.%3s %10ld %s %s",
+		sprintf(temp,"  %-8s.%3s %9ld %s %s",
 				nm,ext,finfo.size,dt_str,recstr);
 	}
 }

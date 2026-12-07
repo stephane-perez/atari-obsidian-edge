@@ -12,6 +12,11 @@ User-visible changes are also summarised, in plain ASCII for the Atari, in
 ## [Unreleased]
 
 ### Fixed
+
+- Dates are shown with four-digit years (DD/MM/YYYY), in Create CRC file,
+  Validate, Undelete and everywhere `decode_date_time()` is used.
+- Undelete: the list lines have buffers of their own (long lines could
+  overflow the resource strings).
 - Keyboard shortcuts of the buttons (Alt-I Disk Info, Alt-M Frag Map, Alt-A
   All Info, Alt-P Print) were QWERTY scan codes: on an AZERTY keyboard Alt-M
   and Alt-A did nothing. They now use the letter of the keyboard's layout

@@ -1,5 +1,6 @@
 Obsidian Edge change summary
 ============================
+- Dates are shown with four-digit years (DD/MM/YYYY).
 
 Obsidian Edge is a fork of Diamond Edge v2.57.  This is a summary of
 the changes compared to Diamond Edge v2.57; for details, see the git

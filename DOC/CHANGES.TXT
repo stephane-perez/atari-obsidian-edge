@@ -7,6 +7,9 @@ history: https://github.com/stephane-perez/atari-obsidian-edge
 
 Since v0.1.0
 ------------
+  . Undelete: * and ? can be typed in the search mask, on any
+    keyboard (e.g. *.*)
+
   . text files are read and written much faster (help files, View
     File, Print File, validation files, Medic log, EDGE.INF,
     DMIRROR.INF)

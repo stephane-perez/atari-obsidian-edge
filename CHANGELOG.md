@@ -13,6 +13,11 @@ User-visible changes are also summarised, in plain ASCII for the Atari, in
 
 ### Fixed
 
+- Undelete: the search mask did not accept `*`, and `?` and `.` were only
+  recognised by their key positions on a QWERTY keyboard. The field now
+  takes `*`, `?` and `.` by their characters, on any keyboard (also from
+  the numeric keypad).
+
 - Text files are read much faster: libcmini's `fgetc()`/`fgets()` make one
   GEMDOS `Fread()` call per character. A small buffered reader
   (`port/bufread.c`, 4 KB buffer) is now used by the text viewer (help files

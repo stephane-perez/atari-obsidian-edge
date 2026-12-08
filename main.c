@@ -16,6 +16,8 @@
  *	Modified for Obsidian Edge (December 2026): menu items handled whatever their menu
  *
  *	Modified for Obsidian Edge (December 2026): Alt shortcuts of the buttons follow the keyboard layout
+ *
+ *	Modified for Obsidian Edge (December 2026): Undelete search mask accepts * and ?, on any keyboard
  */
 
 /*
@@ -640,12 +642,12 @@ TEDINFO *ted;
 		udo_find((obj==UFIND)?0:1);
 		objc_xdsel(undel,obj);
 		objc_edit(undel,edit_obj,0,&edpos,EDINIT);
-	} else if ((key == DOT1) || (key == DOT2) || (key == SPACE)) {
+	} else if ((c == '.') || (key == SPACE)) {	/* ASCII: any keyboard layout */
 		ted = (TEDINFO *) (undel+edit_obj)->ob_spec;
 		len = strlen(ted->te_ptext);
 		for (i = len; i < 7; i++)											//MAGNUM
 			objc_edit(undel,edit_obj,SPACE,&edpos,EDCHAR);
-	} else if ((key == QMARK) || (key == ESC) || (key == BS) || (key == DEL) || (key == RT_ARROW) || (key == LF_ARROW)) {
+	} else if ((c == '?') || (c == '*') || (key == ESC) || (key == BS) || (key == DEL) || (key == RT_ARROW) || (key == LF_ARROW)) {
 		objc_edit(undel,edit_obj,key,&edpos,EDCHAR);
 	} else if (isalnum(c) || (c == '_')) {
 		objc_edit(undel,edit_obj,key,&edpos,EDCHAR);

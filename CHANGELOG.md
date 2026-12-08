@@ -13,10 +13,14 @@ User-visible changes are also summarised, in plain ASCII for the Atari, in
 
 ### Fixed
 
-- Text viewer (help files F1-F5, View File): much faster. libcmini's
-  `fgetc()` made one GEMDOS `Fread()` call per character; the viewer now
-  reads the file through a 4 KB buffer (3 `Fread()` calls instead of about
-  2350 for three pages of FILE.HLP).
+- Text files are read much faster: libcmini's `fgetc()`/`fgets()` make one
+  GEMDOS `Fread()` call per character. A small buffered reader
+  (`port/bufread.c`, 4 KB buffer) is now used by the text viewer (help files
+  F1-F5, View File: 3 `Fread()` calls instead of about 2350 for three pages
+  of FILE.HLP), Print File, the validation file (Validate), `EDGE.INF`, the
+  old preferences file and Obsidian Mirror's `DMIRROR.INF`.
+- Validate: the end of the validation file was detected one entry late
+  (`feof()`), which added an empty entry and wrote a byte before its name.
 
 - Undelete found no deleted file on disks written by VFAT systems (Windows,
   Linux, mtools, MiNT...): they store the creation time in the "reserved"

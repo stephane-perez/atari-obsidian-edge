@@ -97,7 +97,7 @@ endif
 # malloc from TT-RAM (Lattice .L [TTMALLOC TTLOAD])
 PRGFLAGS := --mfastload --mfastram --mfastalloc
 
-PORT_OBJS := port/lattice.o port/mediach.o $(LIBC_OBJS)
+PORT_OBJS := port/lattice.o port/bufread.o port/mediach.o $(LIBC_OBJS)
 
 EDGE_SRCS := main.c copyd.c disk.c dmap.c fatutil.c fileio.c info.c lfn.c medic1.c mirror.c \
              misc.c opt2.c part1.c rsc.c section.c undel.c valid.c \

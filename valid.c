@@ -10,6 +10,8 @@
  *	Modified for Obsidian Edge (November 2026): demo version removed
  *
  *	Modified for Obsidian Edge (November 2026): compiler warnings fixed
+ *
+ *	Modified for Obsidian Edge (December 2026): buffered reading of the validation file
  */
 
 /*
@@ -47,6 +49,7 @@
 #include "miscdef.h"
 #include "proto.h"
 #include "xrsrc.h"
+#include "bufread.h"
 
 #define MODULE_NUMBER	15		/* used by error() macro */
 
@@ -567,6 +570,8 @@ char pathname[MAX_PATHNAME];
 PRIVATE FILE *load_val()
 {
 FILE *fto;
+BFILE *bf;
+size_t n;
 char fpath[MAX_PATHNAME];
 int i = 1;
 
@@ -583,35 +588,43 @@ int i = 1;
 	if (!i)
 		return NULL;
 
-	if ((fto=fopen(fpath,"ab+")) == NULL) {
+	if ((bf=bopen(fpath)) == NULL) {			/* buffered reading */
 		error(-1L,OPEN,fpath);
 		return NULL;
 	}
 
-	i = fgetl(fto);
+	i = bgetl(bf);
 	if (i != VALIDATION_MAGIC) {
 		xform_alert(1,VL_BADVAL_ALERT);
-		fclose(fto);
+		bclose(bf);
 		return NULL;
 	}
 
 	newfile = xform_alert(0,VL_ACTION_ALERT);
-	while(!feof(fto)) {
+	while(bpeek(bf) >= 0) {					/* (feof() added an empty last entry) */
 		if (alloc_val() != 0) {
 			free_all_val();
-			fclose(fto);
+			bclose(bf);
 			return NULL;
 		}
-		curval->vdate = fgetw(fto);
-		curval->vtime = fgetw(fto);
-		curval->vsize = fgetl(fto);
-		curval->crc = fgetw(fto);
-		curval->method = fgetc(fto);
-		fgets(curval->vname,FNSIZE+1,fto);
-		curval->vname[strlen(curval->vname)-1] = '\0';	/* remove newline */
+		curval->vdate = bgetw(bf);
+		curval->vtime = bgetw(bf);
+		curval->vsize = bgetl(bf);
+		curval->crc = bgetw(bf);
+		curval->method = bgetc(bf);
+		if (!bgets(curval->vname,FNSIZE+1,bf))
+			curval->vname[0] = '\0';
+		if ((n=strlen(curval->vname)) > 0 && curval->vname[n-1] == '\n')
+			curval->vname[n-1] = '\0';	/* remove newline */
 	}
+	bclose(bf);
 
-	fseek(fto,0L,SEEK_END);		//rfb: check rc? ... but why do this anyway, we must be at the end?
+	if ((fto=fopen(fpath,"ab+")) == NULL) {	/* for the entries added later */
+		free_all_val();
+		error(-1L,OPEN,fpath);
+		return NULL;
+	}
+	fseek(fto,0L,SEEK_END);
 
 	return fto;
 }

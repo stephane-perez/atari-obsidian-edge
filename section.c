@@ -10,6 +10,8 @@
  *	Modified for Obsidian Edge (November 2026): GCC port: <sys/stat.h> included for GCC, local vsscanf() renamed
  *
  *	Modified for Obsidian Edge (November 2026): hexadecimal digits in vsscanf() fixed, compiler warnings fixed
+ *
+ *	Modified for Obsidian Edge (December 2026): buffered reading
  */
 
 /*
@@ -147,6 +149,7 @@
 	#include "trmalloc/trmalloc.h"			/* these two are just for trmalloc() stuff ... */
 	#define MODULE_NUMBER	21
 #endif
+#include "bufread.h"
 
 #define TRUE			1
 #define FALSE			0
@@ -168,6 +171,7 @@
 #define CANT_WRITE_FILE		-309
 
 FILE *fp_inf;
+static BFILE *bf_inf;			/* input: buffered reading */
 extern char app_path[];
 
 /*
@@ -198,7 +202,8 @@ int rc;
 	/* handle input file */
 
 	if (strchr(mode,'w') == NULL) {			/* if not write, assume input */
-		if (open_file(filename,mode) < 0)
+		close_file();						/* precaution */
+		if ((bf_inf=bopen(filename)) == NULL)
 			return CANT_OPEN_INPUT;
 		return read_line(header);			/* read up to section start */
 	}
@@ -228,15 +233,15 @@ int found = FALSE;
 char buf[256];
 va_list args;
 
-	if (!fp_inf)				/* if file not open, */
+	if (!bf_inf)				/* if file not open, */
 		return;					/*  return silently  */
 
 	buf[0] = '\0';
 	len = strlen(pattern);
 	va_start(args,fmt);
 
-	pos = ftell(fp_inf);		/* remember where we were */
-	while(fgets(buf,256,fp_inf)) {
+	pos = btell(bf_inf);		/* remember where we were */
+	while(bgets(buf,256,bf_inf)) {
 		if (buf[0] == SECTION_MARKER)
 			break;
 		if (strncmp(buf,pattern,len) == 0) {
@@ -246,7 +251,7 @@ va_list args;
 		}
 	}
 	if (!found)						/* if not found, */
-		fseek(fp_inf,pos,SEEK_SET);	/* restore original position */
+		bseek(bf_inf,pos);			/* restore original position */
 
 	va_end(args);
 }
@@ -332,11 +337,11 @@ static int read_line(char *marker)
 char buf[256];
 size_t len;
 
-	if (!fp_inf)
+	if (!bf_inf)
 		return INPUT_NOT_OPEN;
 
 	len = strlen(marker);
-	while(fgets(buf,256,fp_inf))
+	while(bgets(buf,256,bf_inf))
 		if (strncmp(buf,marker,len) == 0)
 			break;
 	return 0;
@@ -361,6 +366,8 @@ static void close_file()
 	if (fp_inf)
 		fclose(fp_inf);
 	fp_inf = 0;
+	bclose(bf_inf);
+	bf_inf = NULL;
 }
 
 

@@ -5,8 +5,8 @@ Obsidian Edge is a fork of Diamond Edge v2.57.  This is a summary of
 the changes compared to Diamond Edge v2.57; for details, see the git
 history: https://github.com/stephane-perez/atari-obsidian-edge
 
-Since v0.1.1
-------------
+v0.1.2 (December 2026)
+----------------------
   . Copy Drive: cancelling the destination no longer leaves the source
     drive disabled
 

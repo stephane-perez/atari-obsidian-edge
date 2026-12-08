@@ -11,6 +11,8 @@ User-visible changes are also summarised, in plain ASCII for the Atari, in
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-08
+
 ### Fixed
 - Copy Drive Image / Copy Drive Defrag: cancelling the choice of the
   destination left the source drive disabled in the drive selector until

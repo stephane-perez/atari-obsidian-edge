@@ -11,6 +11,22 @@ User-visible changes are also summarised, in plain ASCII for the Atari, in
 
 ## [Unreleased]
 
+### Fixed
+- Copy Drive Image / Copy Drive Defrag: cancelling the choice of the
+  destination left the source drive disabled in the drive selector until
+  Edge was restarted.
+- Copy Drive Defrag: the 8.3 names returned by `Fsfirst()`/`Fsnext()` were
+  copied without limits; a longer or lower-case name (as FreeMiNT may
+  return) overflowed into the attribute and other fields of the directory
+  entry. Names are now cut to 8 + 3 characters and put in upper case.
+  (Hypothesis for the "bad directory entries" found by Medic after a copy
+  under FreeMiNT; not verified under FreeMiNT.)
+- Partition editor: a partition larger than the editor's limit (FAT32,
+  ext2 or an XGM entry covering them, on big disks partitioned by HDDRIVER)
+  was taken for garbage, and the partitions after it disappeared from the
+  table, which installing would have written back. Such disks are now
+  refused (new alert `PT_BIGPART_ALERT`, free string 77).
+
 ## [0.1.1] - 2026-12-08
 
 ### Fixed

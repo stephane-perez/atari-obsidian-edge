@@ -14,6 +14,7 @@
  *	Modified for Obsidian Edge (December 2026): four-digit years
  *
  *	Modified for Obsidian Edge (December 2026): delay() no longer waits for ever (_hz_200 volatile)
+ *	Modified for Obsidian Edge (December 2026): source drive enabled again when the copy is cancelled
  */
 
 /*
@@ -609,12 +610,13 @@ int i, obj, src, dest;
 	pcsel[obj].ob_flags &= ~TOUCHEXIT;
 
 	strcpy(pcsel[PCNAME].ob_spec,text[PCSEL_DEST].ob_spec);
-	if ((obj=handle_dial(pcsel,0,0,1)) <= 0)
+	obj = handle_dial(pcsel,0,0,1);
+	pcsel[src+PCA].ob_state &= ~DISABLED;	/* reset src for next time, */
+	pcsel[src+PCA].ob_flags |= TOUCHEXIT;	/* also when cancelled */
+	if (obj <= 0)
 		return -1;
 	dest = obj - PCA;
 	pcsel[obj].ob_state &= ~SELECTED;
-	pcsel[src+PCA].ob_state &= ~DISABLED;	/* reset src for next time */
-	pcsel[src+PCA].ob_flags |= TOUCHEXIT;
 
 	if (opt.warn)
 		if (xform_alert(2,CP_WARN_ALERT,dest+'A',src+'A',dest+'A') == 2)

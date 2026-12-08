@@ -821,3 +821,5 @@
 #define DM_NOMEM_ALERT   75  /* Alert-string */
 
 #define DM_ABORT_ALERT   76  /* Alert-string */
+
+#define PT_BIGPART_ALERT 77  /* Alert-string */

@@ -14,6 +14,7 @@
  *	Modified for Obsidian Edge (November 2026): DOS (MBR) and GPT disks refused
  *
  *	Modified for Obsidian Edge (November 2026): FAT32 (F32) partitions protected
+ *	Modified for Obsidian Edge (December 2026): disks with a partition too large for the editor refused
  */
 
 //NOTE: at the moment, a Load of SCSI info overwrites the original data in orgbuf,
@@ -189,6 +190,7 @@ PRIVATE int isgarbage(PART *pinfo);
 PRIVATE int isxgm(PART *p);
 PRIVATE int iszero(PART *p);
 PRIVATE int is_valid_ptype(char *type);
+PRIVATE int has_big_part(char *buf,long size);
 PRIVATE void load_and_edit_root(short id,short lun);
 PRIVATE void load_and_update(int num);
 PRIVATE void load_newbuf(void);
@@ -310,6 +312,33 @@ int i, j, kept = TRUE;
 	return kept;
 }
 
+/*
+ *	the editor only handles partitions of up to MAX_PARTSIZE sectors: a
+ *	larger one (FAT32, ext2, or an XGM entry covering them, as made by
+ *	HDDRIVER on big disks) is taken for garbage, and the partitions after
+ *	it disappear from the table, which installing would then write back.
+ *	has_big_part() looks at the 4 entries of each root sector read by
+ *	load_root_sectors(), and returns TRUE if one of them is too large.
+ */
+PRIVATE int has_big_part(char *buf,long size)
+{
+long offset;
+PART *p;
+int i;
+
+	for (offset = 0L; offset < size; offset += PHYSICAL_SECSIZE) {
+		for (i = 0; i < MAX_PARTS_ATARI; i++) {
+			p = part(buf+offset,i);
+			if (!(p->exists & 0x01) || !is_valid_ptype(p->type))
+				continue;
+			if ((unsigned long)p->size > (unsigned long)MAX_PARTSIZE)
+				return TRUE;
+		}
+	}
+
+	return FALSE;
+}
+
 /*********************************************************/
 PUBLIC void do_part(void)
 {
@@ -333,7 +362,9 @@ long size;
 		return;
 	}
 	size = load_root_sectors(id,lun,rootbuf);
-	if (size > 0L)
+	if ((size > 0L) && has_big_part(rootbuf,size))
+		xform_alert(1,PT_BIGPART_ALERT);
+	else if (size > 0L)
 		do_scsi_edit(id,lun,rootbuf,size);
 	else xform_alert(1,PT_ROOTSEC_ALERT);
 

@@ -15,6 +15,8 @@
  *	Modified for Obsidian Edge (November 2026): compiler warnings fixed
  *
  *	Modified for Obsidian Edge (November 2026): all end-of-chain values
+ *
+ *	Modified for Obsidian Edge (December 2026): Copy Drive Defrag keeps names to 8.3, upper case
  */
 
 /*
@@ -35,6 +37,7 @@
  *	version 2.57 (january/2017)	roger burrows
  *		prepare for public release
  */
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <aes.h>
@@ -543,14 +546,21 @@ DIRENTRY dir;
 	memset(&dir,' ',NODE_LENGTH+EXT_LENGTH);
 	memset(dir.reserved,0x00,sizeof(dir.reserved));
 	switch(flag) {
-	case 0:
-		d = dir.name;
-		p = dtap->name;
-		while (*p != '\0') {
-			if (*p == '.') {
-				d = dir.ext;
-				p++;
-			} else *d++ = *p++;
+	case 0:		/* 8.3 name: at most 8 + 3 characters, upper case (FreeMiNT */
+				/* may give longer or lower case names: they overflowed into */
+				/* the attribute and the other fields of the entry) */
+		{
+		char *dot = strrchr(dtap->name,'.');
+		int n;
+
+		for (p = dtap->name, d = dir.name, n = 0; *p && (p != dot) && (n < NODE_LENGTH); p++)
+			if (*p != '.') {
+				*d++ = toupper((unsigned char)*p);
+				n++;
+			}
+		if (dot)
+			for (p = dot+1, d = dir.ext, n = 0; *p && (n < EXT_LENGTH); p++, n++)
+				*d++ = toupper((unsigned char)*p);
 		}
 		break;
 	case 1:

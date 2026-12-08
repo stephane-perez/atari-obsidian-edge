@@ -5,6 +5,17 @@ Obsidian Edge is a fork of Diamond Edge v2.57.  This is a summary of
 the changes compared to Diamond Edge v2.57; for details, see the git
 history: https://github.com/stephane-perez/atari-obsidian-edge
 
+Since v0.1.1
+------------
+  . Copy Drive: cancelling the destination no longer leaves the source
+    drive disabled
+
+  . Copy Drive Defrag: file names are kept to 8.3, in upper case
+
+  . Partition Hard Disk refuses disks with a partition too large for
+    the editor (FAT32, ext2 on big disks), instead of showing an
+    incomplete table
+
 v0.1.1 (December 2026)
 ----------------------
   . Create CRC File no longer hangs at the end (a reset was needed)

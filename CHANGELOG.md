@@ -13,6 +13,16 @@ User-visible changes are also summarised, in plain ASCII for the Atari, in
 
 ### Fixed
 
+- Medic and Obsidian Mirror hung for ever on a folder whose FAT chain loops
+  (Obsidian Mirror then blocked the boot from the AUTO folder; also in
+  Diamond Edge 2.57). The loop is now found (Floyd's cycle detection),
+  reported as an invalid directory and cut by Fix. Folders nested deeper
+  than 20 levels no longer overflow the directory table.
+- Medic Fix: deleting an invalid folder entry freed its first cluster even
+  when that cluster belonged to another folder (an entry pointing to one of
+  its ancestors destroyed that ancestor). The clusters are no longer freed
+  there; unused ones are found as lost clusters.
+
 - Undelete: the search mask did not accept `*`, and `?` and `.` were only
   recognised by their key positions on a QWERTY keyboard. The field now
   takes `*`, `?` and `.` by their characters, on any keyboard (also from

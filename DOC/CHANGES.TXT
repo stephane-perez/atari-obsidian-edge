@@ -7,6 +7,10 @@ history: https://github.com/stephane-perez/atari-obsidian-edge
 
 Since v0.1.0
 ------------
+  . Medic and Obsidian Mirror no longer hang on a folder that loops
+    on itself (Obsidian Mirror blocked the boot); Fix repairs it
+    without damaging the other folders
+
   . Undelete: * and ? can be typed in the search mask, on any
     keyboard (e.g. *.*)
 

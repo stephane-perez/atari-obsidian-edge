@@ -13,6 +13,12 @@ User-visible changes are also summarised, in plain ASCII for the Atari, in
 
 ### Fixed
 
+- Create CRC/Sum File never gave control back after "Creation of validation
+  file completed successfully" (only a reset got out), and Copy Drive could
+  hang the same way: `delay()` read the system timer `_hz_200` without
+  `volatile`, and GCC compiled its wait loop as a jump to itself (a GCC
+  port bug; Lattice C read the timer each time).
+
 - Medic and Obsidian Mirror hung for ever on a folder whose FAT chain loops
   (Obsidian Mirror then blocked the boot from the AUTO folder; also in
   Diamond Edge 2.57). The loop is now found (Floyd's cycle detection),

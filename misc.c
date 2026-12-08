@@ -12,6 +12,8 @@
  *	Modified for Obsidian Edge (November 2026): compiler warnings fixed
  *
  *	Modified for Obsidian Edge (December 2026): four-digit years
+ *
+ *	Modified for Obsidian Edge (December 2026): delay() no longer waits for ever (_hz_200 volatile)
  */
 
 /*
@@ -76,7 +78,7 @@
 #define DEFAULT_US_FORMAT	((_IDT_12H<<12) + (_IDT_MDY<<8) + DEFAULT_DT_SEPARATOR)
 #define DEFAULT_UK_FORMAT	((_IDT_12H<<12) + (_IDT_DMY<<8) + DEFAULT_DT_SEPARATOR)
 
-#define _hz_200			(*((long *) 0x4ba))
+#define _hz_200			(*((volatile long *) 0x4ba))	/* volatile: GCC would read it once */
 
 #define MAX_UNITS		256				/* arbitrary: see allocate_max_units() */
 

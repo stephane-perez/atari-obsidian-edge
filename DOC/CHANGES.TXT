@@ -5,8 +5,8 @@ Obsidian Edge is a fork of Diamond Edge v2.57.  This is a summary of
 the changes compared to Diamond Edge v2.57; for details, see the git
 history: https://github.com/stephane-perez/atari-obsidian-edge
 
-Since v0.1.0
-------------
+v0.1.1 (December 2026)
+----------------------
   . Create CRC File no longer hangs at the end (a reset was needed)
 
   . Medic and Obsidian Mirror no longer hang on a folder that loops

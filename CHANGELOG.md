@@ -11,6 +11,8 @@ User-visible changes are also summarised, in plain ASCII for the Atari, in
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-08
+
 ### Fixed
 
 - Create CRC/Sum File never gave control back after "Creation of validation

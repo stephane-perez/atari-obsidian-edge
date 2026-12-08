@@ -10,7 +10,7 @@ Like its ancestor, it aims to provide:
 - partition copying,
 - file undeletion.
 
-> **Status: version 0.1.0.** Based on Diamond Edge 2.57, rebuilt with GCC,
+> **Status: version 0.1.1.** Based on Diamond Edge 2.57, rebuilt with GCC,
 > without the copy protection and the demo version. The disk functions were
 > fixed for the GCC build and tested in Hatari (EmuTOS, TOS 1.62 with HDDriver)
 > and on real machines (STE, Falcon030, Falcon CT60); VFAT long file names are

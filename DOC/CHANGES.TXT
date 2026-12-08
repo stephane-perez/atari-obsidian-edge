@@ -7,8 +7,9 @@ history: https://github.com/stephane-perez/atari-obsidian-edge
 
 Since v0.1.0
 ------------
-  . text files are read much faster (help files, View File, Print
-    File, validation files, EDGE.INF, DMIRROR.INF)
+  . text files are read and written much faster (help files, View
+    File, Print File, validation files, Medic log, EDGE.INF,
+    DMIRROR.INF)
 
   . Undelete finds the deleted files of disks written on a PC (or
     any system with long file names)

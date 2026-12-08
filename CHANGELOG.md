@@ -19,6 +19,13 @@ User-visible changes are also summarised, in plain ASCII for the Atari, in
   F1-F5, View File: 3 `Fread()` calls instead of about 2350 for three pages
   of FILE.HLP), Print File, the validation file (Validate), `EDGE.INF`, the
   old preferences file and Obsidian Mirror's `DMIRROR.INF`.
+- Text files are written much faster too: libcmini's `fprintf()` makes one
+  `Fwrite()` call per character. `port/bufread.c` also has a buffered writer
+  (text files keep their CR LF line ends), used for the validation file
+  (1 `Fwrite()` instead of 1664 for 59 files), `VALID_X.ERR`, `EDGE.INF`
+  and `DMIRROR.INF` (5 instead of 219), and the Medic log `MEDIC_X.ERR`,
+  which is written one line at a time so that it survives a crash or a
+  reset. The files are byte for byte the same as before.
 - Validate: the end of the validation file was detected one entry late
   (`feof()`), which added an empty entry and wrote a byte before its name.
 

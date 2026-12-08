@@ -1,10 +1,12 @@
 /*
- *	bufread.c: buffered reading of files (see include/bufread.h)
+ *	bufread.c: buffered reading and writing of files (see include/bufread.h)
  *
  *	This file is distributed under the GPL, version 2 or at your
  *	option any later version.  See DOC/LICENSE.TXT for details.
  */
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <mint/osbind.h>
 #include "include/bufread.h"
 
@@ -113,4 +115,121 @@ int bseek(BFILE *f,long offset)
 	f->base = offset;
 	f->len = f->pos = 0L;
 	return 0;
+}
+
+/*
+ *	writing
+ */
+static BWFILE *bwnew(long h,int text)
+{
+	BWFILE *f;
+
+	if (h < 0)
+		return NULL;
+	if ((f = malloc(sizeof(BWFILE))) == NULL) {
+		Fclose((short)h);
+		return NULL;
+	}
+	f->handle = (short)h;
+	f->text = text;
+	f->error = 0;
+	f->last = 0;
+	f->len = 0L;
+	return f;
+}
+
+BWFILE *bwcreate(const char *name,int text)
+{
+	return bwnew(Fcreate(name,0),text);
+}
+
+BWFILE *bwappend(const char *name,int text)
+{
+	long h;
+
+	if ((h = Fopen(name,1)) < 0)
+		return bwcreate(name,text);
+	Fseek(0L,(short)h,2);
+	return bwnew(h,text);
+}
+
+int bwflush(BWFILE *f)
+{
+	if (f->len > 0) {
+		if (Fwrite(f->handle,f->len,f->buf) != f->len)
+			f->error = 1;
+		f->len = 0L;
+	}
+	return f->error ? -1 : 0;
+}
+
+int bwclose(BWFILE *f)
+{
+	int rc;
+
+	if (!f)
+		return -1;
+	rc = bwflush(f);
+	Fclose(f->handle);
+	free(f);
+	return rc;
+}
+
+static void bwbyte(int c,BWFILE *f)
+{
+	if (f->len >= BUFREAD_SIZE)
+		bwflush(f);
+	f->buf[f->len++] = (char)c;
+	f->last = (char)c;
+}
+
+int bwputc(int c,BWFILE *f)
+{
+	if (f->text && c == '\n' && f->last != '\r')
+		bwbyte('\r',f);
+	bwbyte(c,f);
+	return f->error ? -1 : (c & 0xff);
+}
+
+int bwputs(const char *s,BWFILE *f)
+{
+	while (*s)
+		bwputc((unsigned char)*s++,f);
+	return f->error ? -1 : 0;
+}
+
+int bwputw(int w,BWFILE *f)
+{
+	bwbyte((w >> 8) & 0xff,f);
+	bwbyte(w & 0xff,f);
+	return f->error ? -1 : w;
+}
+
+long bwputl(long l,BWFILE *f)
+{
+	bwputw((int)(l >> 16),f);
+	bwputw((int)l,f);
+	return f->error ? -1L : l;
+}
+
+int bwvprintf(BWFILE *f,const char *fmt,va_list args)
+{
+	char line[512];
+	int n;
+
+	n = vsnprintf(line,sizeof(line),fmt,args);
+	if (bwputs(line,f) < 0)
+		return -1;
+	return n;
+}
+
+int bwprintf(BWFILE *f,const char *fmt,...)
+{
+	va_list args;
+	int n;
+
+	va_start(args,fmt);
+	n = bwvprintf(f,fmt,args);
+	va_end(args);
+	return n;
 }

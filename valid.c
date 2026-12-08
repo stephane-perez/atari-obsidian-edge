@@ -11,7 +11,7 @@
  *
  *	Modified for Obsidian Edge (November 2026): compiler warnings fixed
  *
- *	Modified for Obsidian Edge (December 2026): buffered reading of the validation file
+ *	Modified for Obsidian Edge (December 2026): buffered reading and writing of the validation files
  */
 
 /*
@@ -64,7 +64,7 @@ extern OPT opt;
 /*
  *	private variables
  */
-MLOCAL FILE *vlderr;
+MLOCAL BWFILE *vlderr;
 MLOCAL VAL *firstval, *curval;
 MLOCAL short curdev, diskno, nerr, newfile;
 MLOCAL GRECT rect1, rect2;
@@ -115,17 +115,17 @@ MLOCAL unsigned short crctab[] = {
 PRIVATE int alloc_val(void);
 PRIVATE unsigned short calc_valid(char *path,DTA *dtap,int method);
 PRIVATE int check_exists(char *pfname);
-PRIVATE int check_valid(char *p,DTA *dtap,char *str,FILE *vf,int valcode);
-PRIVATE int floop_hd(char *path,FILE *fout,int valcode);
+PRIVATE int check_valid(char *p,DTA *dtap,char *str,BWFILE *vf,int valcode);
+PRIVATE int floop_hd(char *path,BWFILE *fout,int valcode);
 PRIVATE void free_all_val(void);
 PRIVATE int get_newdisk(void);
 PRIVATE void load_dta_to_string(DTA *dtap,char *temp);
-PRIVATE FILE *load_val(void);
-PRIVATE int make_valid(char *p,DTA *dtap,char *str,FILE *vf,int valcode);
+PRIVATE BWFILE *load_val(void);
+PRIVATE int make_valid(char *p,DTA *dtap,char *str,BWFILE *vf,int valcode);
 PRIVATE void output_string(char *str);
 PRIVATE void update_crc(unsigned short val);
 PRIVATE void update_vcrc(unsigned short val,unsigned short chk,int addfile,char *path,char *name);
-PRIVATE void write_valid(DTA *dtap,unsigned short crcval,FILE *vf,int valcode);
+PRIVATE void write_valid(DTA *dtap,unsigned short crcval,BWFILE *vf,int valcode);
 
 
 /*
@@ -136,7 +136,7 @@ PUBLIC void do_valid(short type,short valcode)
 int i, rc, saveaction, maxlines;
 char fpath[MAX_PATHNAME];
 static char title[MAX_DISPLAYSIZE];
-FILE *fto;
+BWFILE *fto;
 
 	vsf_style(myhandle,8);
 	vsf_color(myhandle,GREEN);
@@ -173,20 +173,15 @@ FILE *fto;
 			if (xform_alert(1,VL_NOVICE_ALERT) == 2)
 				break;
 		if (i == 1) {		/* overwrite */
-			if ((fto=fopen(fpath,"wb+")) == NULL) {
+			if ((fto=bwcreate(fpath,0)) == NULL) {
 				error(-1L,OPEN,fpath);
 				break;
 			}
-			fputl(VALIDATION_MAGIC,fto);
+			bwputl(VALIDATION_MAGIC,fto);
 			sprintf(title,text[VALIDATE_TITLE1].ob_spec,dev+'A');
 		} else {			/* append */
-			if ((fto=fopen(fpath,"ab+")) == NULL) {
+			if ((fto=bwappend(fpath,0)) == NULL) {
 				error(-1L,OPEN,fpath);
-				break;
-			}
-			if (fseek(fto,0L,SEEK_END) < 0) {
-				fclose(fto);
-				error(-1L,READ,fpath);
 				break;
 			}
 			sprintf(title,text[VALIDATE_TITLE1A].ob_spec,dev+'A');
@@ -200,7 +195,7 @@ FILE *fto;
 		if (dev < 2) {
 			diskno = 1;
 			curdev = dev;
-			while(get_newdisk()) {
+			while(bwflush(fto),get_newdisk()) {	/* (the file may be on a floppy) */
 				sprintf(fpath,"%c:",'A'+curdev);
 				if (rc=floop_hd(fpath,fto,valcode))			//was floop_flop()
 					break;
@@ -209,7 +204,7 @@ FILE *fto;
 			sprintf(fpath,"%c:",'A'+dev);
 			rc = floop_hd(fpath,fto,valcode);
 		}
-		fclose(fto);
+		bwclose(fto);
 		if (rc < 0)
 			output_string(text[VALIDATE_INTRPT].ob_spec);
 		else output_string(text[VALIDATE_COMPLET].ob_spec);
@@ -232,7 +227,7 @@ FILE *fto;
 		rc = 0;
 		if (dev < 2) {
 			diskno = 1;
-			while (get_newdisk()) {
+			while (bwflush(fto),get_newdisk()) {
 				sprintf(fpath,"%c:",'A'+curdev);
 				if (rc=floop_hd(fpath,fto,valcode))			//was floop_flop()
 					break;
@@ -241,12 +236,12 @@ FILE *fto;
 			sprintf(fpath,"%c:",'A'+dev);
 			rc = floop_hd(fpath,fto,valcode);
 		}
-		fclose(fto);
+		bwclose(fto);
 		mouse_on();
 		wind_update(END_UPDATE);
 		free_all_val();
 		if (vlderr)
-			fclose(vlderr);
+			bwclose(vlderr);
 		if (nerr > 0)
 			xform_alert(1,VL_ERROR_ALERT,'A'+dev);
 		else if (rc < 0)
@@ -338,7 +333,7 @@ int n;
 
 /****************************************************************************/
 
-PRIVATE int floop_hd(char *path,FILE *fout,int valcode)
+PRIVATE int floop_hd(char *path,BWFILE *fout,int valcode)
 {
 int ret;
 DTA dta;
@@ -418,7 +413,7 @@ char *p, *d, dt_str[20];
 /*
  *	create validation file
  */
-PRIVATE int make_valid(char *p,DTA *dtap,char *str,FILE *vf,int valcode)
+PRIVATE int make_valid(char *p,DTA *dtap,char *str,BWFILE *vf,int valcode)
 {
 unsigned short crcval;
 
@@ -455,7 +450,7 @@ char temp2[MAX_FILENAME];
 /*
  *	check validation file
  */
-PRIVATE int check_valid(char *p,DTA *dtap,char *str,FILE *vf,int valcode)
+PRIVATE int check_valid(char *p,DTA *dtap,char *str,BWFILE *vf,int valcode)
 {
 VAL *v, *vsave;
 unsigned short crcval = 0;
@@ -504,14 +499,14 @@ unsigned short crcval = 0;
 /*
  *	write a validation file entry
  */
-PRIVATE void write_valid(DTA *dtap,unsigned short crcval,FILE *vf,int valcode)
+PRIVATE void write_valid(DTA *dtap,unsigned short crcval,BWFILE *vf,int valcode)
 {
-	fputw(dtap->fdate,vf);
-	fputw(dtap->ftime,vf);
-	fputl(dtap->fsize,vf);
-	fputw(crcval,vf);
-	fputc(valcode,vf);
-	fprintf(vf,"%s\n",dtap->name);
+	bwputw(dtap->fdate,vf);
+	bwputw(dtap->ftime,vf);
+	bwputl(dtap->fsize,vf);
+	bwputw(crcval,vf);
+	bwputc(valcode,vf);
+	bwprintf(vf,"%s\n",dtap->name);
 }
 
 /*
@@ -567,9 +562,9 @@ char pathname[MAX_PATHNAME];
 /*
  *	load validation file into memory
  */
-PRIVATE FILE *load_val()
+PRIVATE BWFILE *load_val()
 {
-FILE *fto;
+BWFILE *fto;
 BFILE *bf;
 size_t n;
 char fpath[MAX_PATHNAME];
@@ -619,12 +614,11 @@ int i = 1;
 	}
 	bclose(bf);
 
-	if ((fto=fopen(fpath,"ab+")) == NULL) {	/* for the entries added later */
+	if ((fto=bwappend(fpath,0)) == NULL) {	/* for the entries added later */
 		free_all_val();
 		error(-1L,OPEN,fpath);
 		return NULL;
 	}
-	fseek(fto,0L,SEEK_END);
 
 	return fto;
 }
@@ -659,14 +653,14 @@ char temp[MAX_PATHNAME];
 
 	if (nerr++ == 0) {
 		sprintf(temp,"%s" VALIDERR_FILE,opt.filepath,'A'+dev);
-		vlderr = fopen(temp,"w+");
+		vlderr = bwcreate(temp,1);		/* text: CR LF */
 	}
 
 	sprintf(temp,"   0x%04X %-4.4s= 0x%04X  %-6.6s",
 			val,(char *)text[VALIDATE_REF].ob_spec,chk,(char *)text[MISC_ERROR].ob_spec);
 	v_gtext(myhandle,workx+360,worky+ychar,temp);			//MAGNUM
 	if (vlderr)
-		fprintf(vlderr,"%s\\%s\n%s\n",path,name,temp);
+		bwprintf(vlderr,"%s\\%s\n%s\n",path,name,temp);
 	else xform_alert(1,VL_BADFILE_ALERT);
 }
 

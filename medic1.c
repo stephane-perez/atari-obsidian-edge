@@ -27,6 +27,8 @@
  *
  *	Modified for Obsidian Edge (November 2026): all end-of-chain values
  *		of cluster numbers with the end-of-chain and bad-cluster marks
+ *
+ *	Modified for Obsidian Edge (December 2026): buffered writing of the log
  */
 
 /*
@@ -81,6 +83,7 @@
 #include "edgedefs.h"
 #include "miscdef.h"
 #include "proto.h"
+#include "bufread.h"
 
 #define MODULE_NUMBER	7		/* used by error() macro */
 
@@ -162,7 +165,7 @@ MLOCAL char ascii2[256] = {	/* filename character validation table (used iff opt
 MLOCAL short errcnt[NERRTYPE];
  
 MLOCAL char medic_fname[MAX_PATHNAME];
-MLOCAL FILE *efile = NULL;		/* associated with 'medic_fname' */
+MLOCAL BWFILE *efile = NULL;		/* associated with 'medic_fname' */
 
 MLOCAL short nbadclus;
 
@@ -268,7 +271,7 @@ int rc;
 		rc = max_clusters;
 
 	if (efile) {
-		fclose(efile);
+		bwclose(efile);
 		efile = NULL;
 	}
 
@@ -444,7 +447,7 @@ static char title[MAX_DISPLAYSIZE];
 	medic[MSAREA].ob_flags |= HIDETREE;
 	medic[MRAREA].ob_flags &= ~HIDETREE;	/* display logical disk report */
 	if (efile) {
-		fclose(efile);
+		bwclose(efile);
 		efile = NULL;
 	}
 
@@ -2589,8 +2592,9 @@ va_list args;
 		return;
 
 	va_start(args,fmt);
-	vfprintf(efile,fmt,args);
+	bwvprintf(efile,fmt,args);
 	va_end(args);
+	bwflush(efile);			/* one write per message: the log survives a crash or a reset */
 }
 
 PRIVATE int open_errfile()
@@ -2599,7 +2603,7 @@ PRIVATE int open_errfile()
 		return TRUE;
 
 	sprintf(medic_fname,"%s" MEDIC_FILE,opt.filepath,'A'+dev);
-	if ((efile=fopen(medic_fname,"wa")) == NULL) {
+	if ((efile=bwcreate(medic_fname,1)) == NULL) {	/* text: CR LF */
 		error(-1L,OPEN,medic_fname);
 		return FALSE;
 	}

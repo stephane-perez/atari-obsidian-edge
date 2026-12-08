@@ -11,7 +11,7 @@
  *
  *	Modified for Obsidian Edge (November 2026): hexadecimal digits in vsscanf() fixed, compiler warnings fixed
  *
- *	Modified for Obsidian Edge (December 2026): buffered reading
+ *	Modified for Obsidian Edge (December 2026): buffered reading and writing
  */
 
 /*
@@ -170,7 +170,7 @@
 #define OUTPUT_NOT_OPEN		-308
 #define CANT_WRITE_FILE		-309
 
-FILE *fp_inf;
+static BWFILE *fp_inf;			/* output: buffered writing */
 static BFILE *bf_inf;			/* input: buffered reading */
 extern char app_path[];
 
@@ -328,7 +328,7 @@ static int open_file(char *filename,char *mode)
 {
 	close_file();						/* precaution */
 
-	fp_inf = fopen(filename,mode);
+	fp_inf = bwcreate(filename,1);	/* mode is "wa": text, CR LF */
 	return fp_inf?0:-1;
 }
 
@@ -352,19 +352,19 @@ static int write_line(char *line)
 	if (!fp_inf)
 		return OUTPUT_NOT_OPEN;
 
-	if (fputs(line,fp_inf) < 0) {
+	if (bwputs(line,fp_inf) < 0) {
 		close_file();
 		return CANT_WRITE_FILE;
 	}
 
-	fputc('\n',fp_inf);
+	bwputc('\n',fp_inf);
 	return 0;
 }
 
 static void close_file()
 {
 	if (fp_inf)
-		fclose(fp_inf);
+		bwclose(fp_inf);
 	fp_inf = 0;
 	bclose(bf_inf);
 	bf_inf = NULL;

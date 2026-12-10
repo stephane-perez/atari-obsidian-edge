@@ -10,6 +10,9 @@
 #                     68060, coldfire for the FireBee); the zip is named after it
 #   make dist         folder ready to copy to the Atari: build/dist/OBSIDIAN/
 #   make zip          the same, as build/obsidian-edge-<version>.zip
+#   make zip-all      one zip with the 68000, 68030 and 68060 programs side by
+#                     side (EDGE_030.PRG, DMIRR030.PRG...):
+#                     build/obsidian-edge-<version>-all.zip
 #   make smoke-test   install and start EDGE in Hatari: EMUTOS=<path to etos512uk.img>
 #   make clean
 #
@@ -120,7 +123,7 @@ PROGRAMS := $(BUILD)/EDGE.PRG $(BUILD)/DMIRROR.PRG
 # version of the fork (shown by EDGE.PRG: version.h)
 VERSION := $(shell cat VERSION)
 
-.PHONY: all dist zip smoke-test clean
+.PHONY: all dist zip zip-all smoke-test clean
 .SUFFIXES:
 
 all: $(PROGRAMS)
@@ -204,6 +207,31 @@ dist: $(PROGRAMS)
 zip: dist
 	rm -f $(BUILD)/obsidian-edge-$(VERSION)$(CPUSUFFIX).zip
 	cd $(BUILD)/dist && zip -q -r -X ../obsidian-edge-$(VERSION)$(CPUSUFFIX).zip OBSIDIAN
+
+# one zip for the 68000, 68030 and 68060: the programs of the other
+# processors are renamed (EDGE_030.PRG, DMIRR030.PRG...) and put next to
+# the 68000 ones, which share EDGE.RSC and HELP.  The programs are removed
+# before each build, so that they are linked again for that processor.
+ALL_CPUS := 68030 68060
+ALLDIR := $(BUILD)/all/OBSIDIAN
+
+zip-all:
+	rm -f $(PROGRAMS)
+	$(MAKE) CPU=68000 dist
+	rm -rf $(BUILD)/all
+	mkdir -p $(BUILD)/all
+	cp -r $(DIST) $(ALLDIR)
+	for cpu in $(ALL_CPUS); do \
+		s=$${cpu#68}; \
+		rm -f $(PROGRAMS); \
+		$(MAKE) CPU=$$cpu all || exit 1; \
+		cp $(BUILD)/EDGE.PRG $(ALLDIR)/EDGE_$$s.PRG; \
+		cp $(BUILD)/DMIRROR.PRG $(ALLDIR)/DMIRR$$s.PRG; \
+	done
+	sed -e 's/@VERSION@/$(VERSION)/' -e 's/for the @CPU@ processor/for the 68000, 68030 and 68060/' port/README.TXT port/README-ALL.TXT | sed -e 's/$$/\r/' > $(ALLDIR)/README.TXT
+	rm -f $(BUILD)/obsidian-edge-$(VERSION)-all.zip
+	cd $(BUILD)/all && zip -q -r -X ../obsidian-edge-$(VERSION)-all.zip OBSIDIAN
+	rm -f $(PROGRAMS)
 
 # --- test in Hatari ------------------------------------------------------
 # EMUTOS: an EmuTOS (or TOS) image; SMOKE_MACHINE=ste for TOS 1.62

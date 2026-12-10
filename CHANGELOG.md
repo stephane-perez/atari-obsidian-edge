@@ -11,6 +11,11 @@ User-visible changes are also summarised, in plain ASCII for the Atari, in
 
 ## [Unreleased]
 
+### Added
+- `make zip-all`: one zip with the 68000, 68030 and 68060 programs side by
+  side in `OBSIDIAN` (`EDGE_030.PRG`, `DMIRR030.PRG`, `EDGE_060.PRG`,
+  `DMIRR060.PRG`), sharing `EDGE.RSC` and `HELP`; built by the CI too.
+
 ## [0.1.3] - 2026-12-10
 
 ### Fixed

@@ -57,6 +57,7 @@ jobs:
           for cpu in 68020-60 68030 68060 coldfire; do
             make -j"$(nproc)" CPU=$cpu zip
           done
+          make zip-all                         # 68000 + 68030 + 68060 in one zip
           ls -l build/*.zip
           make -j"$(nproc)" CPU=68000 dist     # build/dist holds the 68000 build again
 

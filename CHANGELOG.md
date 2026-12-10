@@ -11,6 +11,18 @@ User-visible changes are also summarised, in plain ASCII for the Atari, in
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-10
+
+### Fixed
+- Copy Drive Defrag under FreeMiNT wrote bad directory entries on the
+  destination (seen on a Falcon CT60, FreeMiNT 1.16.1; fine under TOS).
+  Two causes are addressed, neither verified under FreeMiNT yet: the file
+  pass of the copy now skips folders and volume labels (FreeMiNT may return
+  them to `Fsfirst()` without `FA_SUBDIR`; they became file entries with a
+  folder attribute and no cluster), and the destination drive is locked with
+  `Dlock()` while Edge writes its sectors (the file system's cache could
+  write old sectors back over them). Copy Drive Image locks it too.
+
 ## [0.1.2] - 2026-12-08
 
 ### Fixed

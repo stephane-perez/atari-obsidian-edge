@@ -22,6 +22,8 @@
  *	Modified for Obsidian Edge (November 2026): explicit int comparisons
  *
  *	Modified for Obsidian Edge (November 2026): all end-of-chain values
+ *
+ *	Modified for Obsidian Edge (December 2026): destination locked during Copy Drive Image (FreeMiNT)
  */
 
 /*
@@ -489,7 +491,7 @@ char *p, *q;
 PUBLIC void do_copyimage(void)
 {
 int dev1, dev2, savedev;
-int rc;
+int rc, locked;
 char temp[MAX_DISPLAYSIZE];
 
 	wind_update(BEG_UPDATE);
@@ -509,7 +511,10 @@ char temp[MAX_DISPLAYSIZE];
 	sprintf(temp,text[PROG_SRCDEST].ob_spec,'A'+dev1,'A'+dev2);
 	update_barmsg(temp);
 
+	locked = lock_drive(dev2);
 	rc = copy_image(dev1,dev2);		/* perform copy */
+	if (locked)
+		unlock_drive(dev2);
 
 	mouse_on();
 	wind_update(END_UPDATE);

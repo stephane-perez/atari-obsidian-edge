@@ -16,6 +16,8 @@
  *	Modified for Obsidian Edge (November 2026): VFAT long file names
  *
  *	Modified for Obsidian Edge (November 2026): MBR/GPT, end of chain
+ *
+ *	Modified for Obsidian Edge (December 2026): lock_drive(), unlock_drive()
  */
 
 /* Prototypes for functions defined in copyd.c */
@@ -123,6 +125,8 @@ PUBLIC int get_key(void);
 PUBLIC long get_long(char *in);
 PUBLIC int get_newname(char *fname,char *path,char *name);
 PUBLIC int get_src_dest(void);
+PUBLIC int lock_drive(int drv);
+PUBLIC void unlock_drive(int drv);
 PUBLIC short get_sys(short *p);
 PUBLIC unsigned short get_word(char *in);
 PUBLIC void init_bar(long max);

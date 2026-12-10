@@ -17,6 +17,8 @@
  *	Modified for Obsidian Edge (November 2026): all end-of-chain values
  *
  *	Modified for Obsidian Edge (December 2026): Copy Drive Defrag keeps names to 8.3, upper case
+ *
+ *	Modified for Obsidian Edge (December 2026): folders skipped in the file pass, destination locked (FreeMiNT)
  */
 
 /*
@@ -99,7 +101,7 @@ PRIVATE void write_dir(DIRLIST *dir);
 PUBLIC void do_copydefrag(void)
 {
 int dev1, dev2, savedev;
-int rc;
+int rc, locked;
 long totclus;
 char temp[MAX_ALERT_SIZE];
 char path[3];
@@ -119,6 +121,7 @@ char path[3];
 	sprintf(temp,text[PROG_SRCDEST].ob_spec,dev1+'A',dev2+'A');
 	start_bar(temp);
 	dev = dev2;
+	locked = lock_drive(dev2);
 
 	if (get_mybpb(&dpb,dev) < 0)
 		bpb_alert(GEN_BPB_ALERT);
@@ -145,6 +148,8 @@ char path[3];
 		free(fat16);
 		fat16 = NULL;
 	}
+	if (locked)
+		unlock_drive(dev2);
 	dev = savedev;
 	get_mybpb(&dpb,dev);
 	mouse_on();
@@ -217,6 +222,10 @@ char pbuff[MAX_PATHNAME], pathsearch[MAX_PATHNAME], fromfile[MAX_PATHNAME];
 	 */
 	ret = Fsfirst(pathsearch,FA_SYSTEM|FA_HIDDEN);	/* was FA_HIDDEN */
 	while (ret >= 0) {
+		if (dta.fattr & (FA_SUBDIR|FA_VOLUME)) {	/* FreeMiNT may return them here */
+			ret = Fsnext();
+			continue;
+		}
 		sprintf(fromfile,"%s\\%s",path,dta.name);
 
 		if ((curdir->offset == dpb.bpc) && (dirlevel != 0)) {
@@ -756,7 +765,8 @@ char pbuff[MAX_PATHNAME], pathsearch[MAX_PATHNAME];
 	}
 	ret = Fsfirst(pathsearch,FA_SYSTEM|FA_HIDDEN);	/* was FA_HIDDEN */
 	while (ret >= 0) {
-		clusters += (dta.fsize+dpb.bpc-1) >> dpb.cluster_shift;
+		if (!(dta.fattr & (FA_SUBDIR|FA_VOLUME)))
+			clusters += (dta.fsize+dpb.bpc-1) >> dpb.cluster_shift;
 		ret = Fsnext();
 	}
 

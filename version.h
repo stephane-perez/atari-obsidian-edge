@@ -11,12 +11,12 @@
  *
  *	Modified for Obsidian Edge (November 2026): version 0.1.0
  *
- *	Modified for Obsidian Edge (December 2026): version 0.1.2
+ *	Modified for Obsidian Edge (December 2026): version 0.1.3
  *
  *	Modified for Obsidian Edge (November 2026): CPU_TAG
  */
 
-#define PROGRAM_VERSION	"0.1.2"
+#define PROGRAM_VERSION	"0.1.3"
 
 /* the processor of the build (Makefile, CPU=...): "" for the 68000 one */
 #ifndef CPU_TAG

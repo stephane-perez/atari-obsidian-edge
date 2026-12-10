@@ -15,6 +15,7 @@
  *
  *	Modified for Obsidian Edge (December 2026): delay() no longer waits for ever (_hz_200 volatile)
  *	Modified for Obsidian Edge (December 2026): source drive enabled again when the copy is cancelled
+ *	Modified for Obsidian Edge (December 2026): lock_drive()/unlock_drive() (FreeMiNT Dlock)
  */
 
 /*
@@ -52,6 +53,7 @@
 #include <ctype.h>
 #include <dos.h>
 #include <extendos.h>
+#include <mint/mintbind.h>
 #include <portab.h>
 #include <string.h>
 #include <vdi.h>
@@ -726,4 +728,22 @@ int i;
 	}
 
 	return bitmap;
+}
+
+/*
+ *	under FreeMiNT (and MagiC), a file system keeps sectors of a drive in
+ *	its cache, and may write them back over what Edge writes with Rwabs():
+ *	Dlock() flushes and invalidates them, and keeps other programs off the
+ *	drive until unlock_drive().  Under TOS, Dlock() does not exist (EINVFN).
+ *
+ *	returns TRUE if the drive was locked
+ */
+PUBLIC int lock_drive(int drv)
+{
+	return (Dlock(1,drv) == 0) ? TRUE : FALSE;
+}
+
+PUBLIC void unlock_drive(int drv)
+{
+	Dlock(0,drv);
 }

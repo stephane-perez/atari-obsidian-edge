@@ -5,6 +5,11 @@ Obsidian Edge is a fork of Diamond Edge v2.57.  This is a summary of
 the changes compared to Diamond Edge v2.57; for details, see the git
 history: https://github.com/stephane-perez/atari-obsidian-edge
 
+v0.1.3 (December 2026)
+----------------------
+  . Copy Drive Defrag under FreeMiNT: no more bad folder entries on
+    the destination (the destination drive is locked during the copy)
+
 v0.1.2 (December 2026)
 ----------------------
   . Copy Drive: cancelling the destination no longer leaves the source

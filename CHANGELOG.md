@@ -13,11 +13,13 @@ User-visible changes are also summarised, in plain ASCII for the Atari, in
 
 ### Added
 - Releases: pushing a tag `v<version>` (equal to `VERSION`) makes the CI
-  publish a GitHub release with `obsidian-edge-<version>-all.zip`, which now
-  holds the programs of the four processors: `EDGE.PRG`/`DMIRROR.PRG`
-  (68000), `EDGE_030.PRG`/`DMIR_030.PRG`, `EDGE_060.PRG`/`DMIR_060.PRG`,
-  `EDGE_CF.PRG`/`DMIR_CF.PRG` (ColdFire). The Mirror programs were named
-  `DMIRR030.PRG`/`DMIRR060.PRG` in the first `make zip-all`.
+  publish a GitHub release with four zips (`make release`): 68000
+  (`EDGE.PRG`, `DMIRROR.PRG`), 68030 (`EDGE_030.PRG`, `DMIR_030.PRG`), 68060
+  (`EDGE_060.PRG`, `DMIR_060.PRG`) and ColdFire (`EDGE_CF.PRG`,
+  `DMIR_CF.PRG`); `_020` for the 68020-60 build. Edge knows its own name
+  (it finds its folder with it) and finds Obsidian Mirror in AUTO under any
+  of these names. `make zip-all` (one zip for all, added after 0.1.3) is
+  replaced by `make release`.
 
 ### Changed
 - Repository layout: sources in `src/edge/`, `src/dmirror/`, `src/lib/` and
@@ -25,11 +27,6 @@ User-visible changes are also summarised, in plain ASCII for the Atari, in
   assembler sources (`edgeasm.s`, `compmem.s`, not built) in `original/`.
   The programs are the same (only the line numbers in the error codes
   moved, by the GPL notice lines). `DMIRROR.PRJ` (Lattice project) removed.
-
-### Added
-- `make zip-all`: one zip with the 68000, 68030 and 68060 programs side by
-  side in `OBSIDIAN` (`EDGE_030.PRG`, `DMIRR030.PRG`, `EDGE_060.PRG`,
-  `DMIRR060.PRG`), sharing `EDGE.RSC` and `HELP`; built by the CI too.
 
 ## [0.1.3] - 2026-12-10
 

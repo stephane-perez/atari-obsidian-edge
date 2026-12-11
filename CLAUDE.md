@@ -29,8 +29,10 @@ with GCC (`m68k-atari-mint`) and libcmini. See `README.md` (layout: `src/edge`, 
   its `CLAUDE.md` (never copy its files elsewhere).
 - Versioning: `VERSION` and `src/edge/version.h` (`PROGRAM_VERSION`), shared by
   `EDGE.PRG` and `DMIRROR.PRG` (Obsidian Mirror). The owner creates the tags: pushing `v<VERSION>` makes the CI publish the
-  GitHub release with `obsidian-edge-<version>-all.zip` (`make zip-all`: EDGE.PRG/
-  DMIRROR.PRG, EDGE_030/DMIR_030, EDGE_060/DMIR_060, EDGE_CF/DMIR_CF).
+  GitHub release with the four zips of `make release`. Program names follow the
+  processor (owner's rule): EDGE.PRG/DMIRROR.PRG (68000), EDGE_030/DMIR_030,
+  EDGE_060/DMIR_060, EDGE_CF/DMIR_CF (`PROGRAM_FILE`, `DM_PROGRAM_FILE` set
+  by the Makefile: Edge finds its folder with its own name).
 
 ## Sources
 

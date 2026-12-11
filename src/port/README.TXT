@@ -8,7 +8,7 @@ Source code: https://github.com/stephane-perez/atari-obsidian-edge
 It is the Diamond Edge 2.57 source code, rebuilt with a modern compiler
 (GCC) instead of Lattice C, without the copy protection and the demo
 version, with bug fixes.  Some dialogs still say "Diamond Edge".
-Obsidian Mirror (DMIRROR.PRG) was called Diamond Mirror.
+Obsidian Mirror (@DMIRROR@) was called Diamond Mirror.
 VFAT long file names are kept; FAT32 partitions are not supported.
 Back up your disks before using it.
 
@@ -25,12 +25,12 @@ tested much yet.
 How to install
 --------------
 1. Copy the OBSIDIAN folder to your hard disk.  Keep the HELP folder next
-   to EDGE.PRG and EDGE.RSC.
-2. Double-click on EDGE.PRG to run Obsidian Edge.
+   to @EDGE@ and EDGE.RSC.
+2. Double-click on @EDGE@ to run Obsidian Edge.
 3. Optional: Obsidian Mirror runs at boot time; it saves the FAT and root
    directory of the drives you choose (which helps Undelete) and can test
-   them, every boot, once a day or once a week.  Copy DMIRROR.PRG to the
-   AUTO folder of your boot drive, then configure it in EDGE.PRG (Undelete
+   them, every boot, once a day or once a week.  Copy @DMIRROR@ to the
+   AUTO folder of your boot drive, then configure it in @EDGE@ (Undelete
    menu, "Configure Mirror...").
 
 Manual

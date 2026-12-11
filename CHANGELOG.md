@@ -9,6 +9,8 @@ the `VERSION` file.
 User-visible changes are also summarised, in plain ASCII for the Atari, in
 [`DOC/CHANGES.TXT`](DOC/CHANGES.TXT).
 
+## [Unreleased]
+
 ## [0.2.0] - 2026-12-11
 
 ### Added
@@ -22,6 +24,10 @@ User-visible changes are also summarised, in plain ASCII for the Atari, in
   replaced by `make release`.
 
 ### Changed
+- The version comes from the file `VERSION` only: the Makefile passes it to
+  the compiler (`PROGRAM_VERSION`), and stops if it has more than 5
+  characters (About box). `src/edge/version.h` no longer holds it (the
+  first v0.2.0 build still showed 0.1.3).
 - Repository layout: sources in `src/edge/`, `src/dmirror/`, `src/lib/` and
   `src/port/`, `EDGE.RSC` and `EDGE.HRD` in `resource/`, the Lattice
   assembler sources (`edgeasm.s`, `compmem.s`, not built) in `original/`.

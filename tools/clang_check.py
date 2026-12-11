@@ -44,7 +44,8 @@ def flags():
     return ["-target", "m68k-unknown-linux", "-fsyntax-only", "-funsigned-char",
             "-nostdinc", "-Ibuild/include", "-Isrc/port/include", "-Isrc/port/cmini",
             "-I" + LIBCMINI + "/include", "-isystem", gccinc,
-            "-include", "lattice.h", "-include", "cmini.h", "-DNDEBUG", "-D__MINT__"]
+            "-include", "lattice.h", "-include", "cmini.h", "-DNDEBUG", "-D__MINT__",
+            "-DPROGRAM_VERSION=\"" + open(os.path.join(ROOT, "VERSION")).read().strip() + "\""]
 
 
 def strip(e):

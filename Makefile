@@ -26,6 +26,15 @@ FLAGS   := $(CROSS)flags
 BUILD   := build
 GENINC  := $(BUILD)/include
 
+# version of the fork, from the file VERSION only: passed to the compiler
+# as PROGRAM_VERSION (About box of EDGE.PRG, banner of DMIRROR.PRG).  The
+# About box shows at most 5 characters (owner's rule).
+VERSION := $(strip $(shell cat VERSION))
+VERSION_LEN := $(shell printf '%s' '$(VERSION)' | wc -c)
+ifeq ($(filter 1 2 3 4 5,$(VERSION_LEN)),)
+$(error VERSION "$(VERSION)" must have 1 to 5 characters (About box))
+endif
+
 # --- target processor ----------------------------------------------------
 # 68000 (default, runs on every machine), 68020-60 (one program for the
 # 68020 to the 68060), 68030 (TT, Falcon), 68060 (CT60...), coldfire (FireBee).
@@ -71,7 +80,7 @@ CFLAGS   += $(CPUFLAGS) -funsigned-char -Wall -Wno-pointer-sign -Wno-format \
             -Wno-char-subscripts -Wno-parentheses -Wno-unused-value \
             -Wno-unused-but-set-variable -Wno-missing-braces
 CPPFLAGS := -I$(GENINC) -Isrc/port/include -include lattice.h -DNDEBUG
-CPPFLAGS += -DCPU_TAG='"$(CPUSUFFIX)"' -DPROGRAM_FILE='"$(EDGE_NAME)"' -DDM_PROGRAM_FILE='"$(DMIRROR_NAME)"'
+CPPFLAGS += -DCPU_TAG='"$(CPUSUFFIX)"' -DPROGRAM_VERSION='"$(VERSION)"' -DPROGRAM_FILE='"$(EDGE_NAME)"' -DDM_PROGRAM_FILE='"$(DMIRROR_NAME)"'
 ASFLAGS  := $(CPUFLAGS)
 
 # --- C library -------------------------------------------------------------
@@ -86,7 +95,7 @@ ifeq ($(LIBC),cmini)
 GCCINC   := $(shell $(CC) -print-file-name=include)
 CPPFLAGS := -nostdinc -I$(GENINC) -Isrc/port/include -Isrc/port/cmini -I$(LIBCMINI)/include \
             -isystem $(GCCINC) -include lattice.h -include cmini.h -DNDEBUG
-CPPFLAGS += -DCPU_TAG='"$(CPUSUFFIX)"' -DPROGRAM_FILE='"$(EDGE_NAME)"' -DDM_PROGRAM_FILE='"$(DMIRROR_NAME)"'
+CPPFLAGS += -DCPU_TAG='"$(CPUSUFFIX)"' -DPROGRAM_VERSION='"$(VERSION)"' -DPROGRAM_FILE='"$(EDGE_NAME)"' -DDM_PROGRAM_FILE='"$(DMIRROR_NAME)"'
 STARTUP  := $(LIBCMINI)/lib/crt0.o
 LDFLAGS  := -nostdlib -L$(LIBCMINI)/lib/$(LIBDIR_CPU) -L$(dir $(shell $(CC) -print-file-name=libgem.a))$(LIBDIR_CPU)
 # libiiomini: printf() & co without floating point.  libcmini is named
@@ -130,8 +139,6 @@ DMIRROR_OBJS := src/dmirror/dmirror.o src/dmirror/section.o src/dmirror/xmode.o 
 
 PROGRAMS := $(BUILD)/EDGE.PRG $(BUILD)/DMIRROR.PRG
 
-# version of the fork (shown by EDGE.PRG: version.h)
-VERSION := $(shell cat VERSION)
 
 .PHONY: all dist zip release smoke-test clean
 .SUFFIXES:
@@ -178,6 +185,9 @@ $(OBJDIR)/%.o: %.c $(GENINC)/mt_gem.h
 $(OBJDIR)/%.o: %.S
 	@mkdir -p $(@D)
 	$(CC) $(ASFLAGS) -c $< -o $@
+
+# the files that show PROGRAM_VERSION are compiled again when VERSION changes
+$(OBJDIR)/src/edge/rsc.o $(OBJDIR)/src/dmirror/dmirror.o: VERSION
 
 # the SCSIDRV routines take 16-bit parameters: see src/port/include/scsidefs.h
 $(OBJDIR)/src/lib/scsidrv.o: CFLAGS += -mshort

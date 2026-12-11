@@ -5,6 +5,63 @@ Obsidian Edge is a fork of Diamond Edge v2.57.  This is a summary of
 the changes compared to Diamond Edge v2.57; for details, see the git
 history: https://github.com/stephane-perez/atari-obsidian-edge
 
+v0.1.3 (December 2026)
+----------------------
+  . Copy Drive Defrag under FreeMiNT: no more bad folder entries on
+    the destination (the destination drive is locked during the copy)
+
+v0.1.2 (December 2026)
+----------------------
+  . Copy Drive: cancelling the destination no longer leaves the source
+    drive disabled
+
+  . Copy Drive Defrag: file names are kept to 8.3, in upper case
+
+  . Partition Hard Disk refuses disks with a partition too large for
+    the editor (FAT32, ext2 on big disks), instead of showing an
+    incomplete table
+
+v0.1.1 (December 2026)
+----------------------
+  . Create CRC File no longer hangs at the end (a reset was needed)
+
+  . Medic and Obsidian Mirror no longer hang on a folder that loops
+    on itself (Obsidian Mirror blocked the boot); Fix repairs it
+    without damaging the other folders
+
+  . Undelete: * and ? can be typed in the search mask, on any
+    keyboard (e.g. *.*)
+
+  . text files are read and written much faster (help files, View
+    File, Print File, validation files, Medic log, EDGE.INF,
+    DMIRROR.INF)
+
+  . Undelete finds the deleted files of disks written on a PC (or
+    any system with long file names)
+
+  . Frag Map: a folder that loops on itself is reported as a disk
+    error instead of endless "Not enough memory" alerts; that alert
+    has an Abort button, and Esc interrupts the map
+
+  . dates are shown with four-digit years (DD/MM/YYYY)
+
+  . Obsidian Mirror has the same version as Obsidian Edge
+
+  . disks with a DOS (MBR) or GPT partition table cannot be
+    partitioned (Obsidian Edge would destroy their table): a message
+    says so
+
+  . FAT32 partitions are protected in the partition editor: they
+    cannot be moved, resized, removed or rebuilt
+
+  . files whose FAT chain ends with $FFF8 to $FFFE (allowed by the
+    FAT specification) are no longer reported as bad FAT entries
+
+  . Alt-I, Alt-M, Alt-A and Alt-P work on every keyboard layout
+
+  . "Obsidian Edge" instead of "Diamond Edge" in the dialogs, the
+    alerts and the help files
+
 v0.1.0 (November 2026)
 ----------------------
   . the disk functions work again: in the first GCC build, Medic and

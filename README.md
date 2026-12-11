@@ -10,7 +10,7 @@ Like its ancestor, it aims to provide:
 - partition copying,
 - file undeletion.
 
-> **Status: version 0.1.0.** Based on Diamond Edge 2.57, rebuilt with GCC,
+> **Status: version 0.1.3.** Based on Diamond Edge 2.57, rebuilt with GCC,
 > without the copy protection and the demo version. The disk functions were
 > fixed for the GCC build and tested in Hatari (EmuTOS, TOS 1.62 with HDDriver)
 > and on real machines (STE, Falcon030, Falcon CT60); VFAT long file names are
@@ -27,6 +27,20 @@ Obsidian Edge is a fork of **Diamond Edge**.
 - The GPL source release (version 2.57, January 2017) was published by
   **Roger Burrows / Anodyne Software** on SourceForge:
   <https://sourceforge.net/p/diamond-edge/>
+
+## Manual
+
+The **Diamond Edge manual** (version 2.57, PDF, by Roger Burrows, licensed
+under CC BY-SA 4.0) describes every function of the program; Obsidian Edge
+works the same way. It is not included in this repository; download it from
+SourceForge: <https://sourceforge.net/projects/diamond-edge/files/releases/v2.57/v257_manual.pdf/download>
+
+What differs in Obsidian Edge: no installation program nor registration (run
+`EDGE.PRG` from its folder), Diamond Mirror is called **Obsidian Mirror**
+(`DMIRROR.PRG`), FAT32 partitions are refused, VFAT long file names are kept.
+See [`CHANGELOG.md`](CHANGELOG.md).
+
+## Disclaimer
 
 This project is **not affiliated with, nor endorsed by**, Oregon Research
 Associates, Anodyne Software or the original authors. "Diamond Edge" is the
@@ -82,6 +96,23 @@ make            # build/EDGE.PRG, build/DMIRROR.PRG
 make zip        # build/obsidian-edge-<version>.zip, ready to copy to the Atari
 make LIBC=mintlib BUILD=build/mintlib   # the same with MiNTLib, for comparison
 ```
+
+### Builds for other processors
+
+`make CPU=<cpu> zip` builds for another processor; the zip, the version shown
+by the About box and by Obsidian Mirror, and `README.TXT` name it:
+
+| `CPU=` | For | Zip |
+|---|---|---|
+| `68000` (default) | every machine | `obsidian-edge-<version>.zip` |
+| `68020-60` | 68020 to 68060 (one program) | `…-020-060.zip` |
+| `68030` | TT, Falcon | `…-030.zip` |
+| `68060` | 68060 boards (CT60…) | `…-060.zip` |
+| `coldfire` | FireBee (MCF5475) | `…-coldfire.zip` |
+
+libcmini is built for the 68000, 68020-60 and ColdFire (`scripts/get-libcmini.sh`);
+the 68030 and 68060 programs use the 68020-60 libraries. The ColdFire build
+replaces the assembler routines it cannot run by C versions (`port/cfport.c`).
 
 ### Testing in Hatari
 

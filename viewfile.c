@@ -12,6 +12,9 @@
  *	Modified for Obsidian Edge (November 2026): all the line offsets of a text block initialised
  *
  *	Modified for Obsidian Edge (November 2026): CR of CR LF line ends removed
+ *
+ *	Modified for Obsidian Edge (December 2026): buffered reading (libcmini's
+ *	fgetc() makes one GEMDOS call per character)
  */
 
 /*
@@ -31,6 +34,7 @@
 #include <portab.h>
 #include <string.h>
 #include <vdi.h>
+#include "bufread.h"
 
 #include "edge.h"
 #include "edgedefs.h"
@@ -80,16 +84,17 @@ MLOCAL TEXTBLOCK *root;
 MLOCAL int internal_error;
 
 
+
 /*
  *	function prototypes
  */
-PRIVATE int do_line(FILE *f,int linenum);
-PRIVATE void do_page(FILE *f,int lines);
+PRIVATE int do_line(BFILE *f,int linenum);
+PRIVATE void do_page(BFILE *f,int lines);
 PRIVATE void free_textblock(void);
 PRIVATE int get_fkey(void);
-PRIVATE int moveto(FILE *f,long linenum);
-PRIVATE int update_textblock(FILE *f);
-PRIVATE int vgets_nl(char *temp,FILE *t);
+PRIVATE int moveto(BFILE *f,long linenum);
+PRIVATE int update_textblock(BFILE *f);
+PRIVATE int vgets_nl(char *temp,BFILE *t);
 
 
 /*
@@ -99,7 +104,7 @@ PRIVATE int vgets_nl(char *temp,FILE *t);
 PUBLIC void view_file(char *namein,short draw)
 {
 int rc;
-FILE *f;
+BFILE *f;
 static GRECT rect1, rect2;				/* we only evaluate them once */
 char fname[MAX_PATHNAME];
 static char title[MAX_DISPLAYSIZE];		/* it's a window title */
@@ -126,7 +131,7 @@ long saveline;
 	else if (get_existing_fname(fname,app_path,"",text[VIEW_FSEL].ob_spec) == 0)
 		return;
 
-	if ((f=fopen(fname,"ra")) == NULL) {
+	if ((f=bopen(fname)) == NULL) {
 		error(-1L,OPEN,fname);
 		return;
 	}
@@ -196,7 +201,7 @@ long saveline;
 	mouse_on();
 	wind_update(END_MCTRL);
 	wind_update(END_UPDATE);
-	fclose(f);
+	bclose(f);
 
 	free_textblock();
 
@@ -210,7 +215,7 @@ long saveline;
 /*
  *	read & display a line of text
  */
-PRIVATE int do_line(FILE *f,int linenum)
+PRIVATE int do_line(BFILE *f,int linenum)
 {
 char temp[MAX_DISPLAYSIZE], *p;
 
@@ -230,7 +235,7 @@ char temp[MAX_DISPLAYSIZE], *p;
 /*
  *	read & display a page of text
  */
-PRIVATE void do_page(FILE *f,int lines)
+PRIVATE void do_page(BFILE *f,int lines)
 {
 int i;
 
@@ -303,7 +308,7 @@ short dummy;
 /*
  *	move to specified line number within file
  */
-PRIVATE int moveto(FILE *f,long linenum)
+PRIVATE int moveto(BFILE *f,long linenum)
 {
 long offset;
 int blocknum, blockpos;
@@ -317,7 +322,7 @@ TEXTBLOCK *t;
 	if (t) {
 		offset = t->tb_offset[blockpos];
 		if (offset >= 0) {
-			if (fseek(f,offset,SEEK_SET) >= 0) {
+			if (bseek(f,offset) >= 0) {
 				curline = linenum;
 				return 0;
 			}
@@ -333,13 +338,13 @@ TEXTBLOCK *t;
  *		returns	0	ok
  *				-1	error occurred
  */
-PRIVATE int update_textblock(FILE *f)
+PRIVATE int update_textblock(BFILE *f)
 {
 long offset, *lptr;
 int n, blocknum, blockpos;
 TEXTBLOCK *current, *prev;
 
-	offset = ftell(f);
+	offset = btell(f);
 	if (offset < 0) {
 		//	form_alert(1,"[3][ftell() failed!][Ouch]");
 		return -1;
@@ -380,9 +385,9 @@ TEXTBLOCK *current, *prev;
  *		returns	-1	eof reached
  *				>=0	length of string
  */
-PRIVATE int vgets_nl(char *text,FILE *f)
+PRIVATE int vgets_nl(char *text,BFILE *f)
 {
-int len;
+int len, c;
 
 	*text = '\0';
 
@@ -394,7 +399,15 @@ int len;
 		}
 		hwm = curline;
 	}
-	if (!fgets(text,MAX_DISPLAYSIZE-1,f)) {
+	for (len = 0; len < MAX_DISPLAYSIZE-2; ) {
+		if ((c=bgetc(f)) < 0)
+			break;
+		text[len++] = c;
+		if (c == '\n')
+			break;
+	}
+	text[len] = '\0';
+	if (len == 0) {
 		filelines = curline;
 		return -1;
 	}
@@ -410,3 +423,4 @@ int len;
 
 	return len;
 }
+

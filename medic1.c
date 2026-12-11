@@ -24,7 +24,14 @@
  *	Modified for Obsidian Edge (November 2026): explicit int comparisons
  *
  *	Modified for Obsidian Edge (November 2026): VFAT long file names
+ *
+ *	Modified for Obsidian Edge (November 2026): all end-of-chain values
  *		of cluster numbers with the end-of-chain and bad-cluster marks
+ *
+ *	Modified for Obsidian Edge (December 2026): buffered writing of the log
+ *
+ *	Modified for Obsidian Edge (December 2026): folders whose FAT chain loops no longer hang Medic;
+ *	an invalid folder entry no longer frees a cluster of another folder
  */
 
 /*
@@ -79,6 +86,7 @@
 #include "edgedefs.h"
 #include "miscdef.h"
 #include "proto.h"
+#include "bufread.h"
 
 #define MODULE_NUMBER	7		/* used by error() macro */
 
@@ -160,7 +168,7 @@ MLOCAL char ascii2[256] = {	/* filename character validation table (used iff opt
 MLOCAL short errcnt[NERRTYPE];
  
 MLOCAL char medic_fname[MAX_PATHNAME];
-MLOCAL FILE *efile = NULL;		/* associated with 'medic_fname' */
+MLOCAL BWFILE *efile = NULL;		/* associated with 'medic_fname' */
 
 MLOCAL short nbadclus;
 
@@ -234,6 +242,7 @@ PRIVATE int rr_bysector(char *ptr1,char *ptr2,short nread,short clus);
 PRIVATE int rwr_bysector(char *ptr1,char *ptr2,short nread,short clus);
 PRIVATE int test_disk(int called,int *problems);
 PRIVATE int test_loop(short dstart,char *enddir,short twrite,char *pathin);
+PRIVATE short chain_loop_end(short start);
 PRIVATE void up_dirlist(void);
 PRIVATE void update_activity(int obj,int mode);
 PRIVATE int val_bad(DIRENTRY *dirstart,char *end,short *needtowrite);
@@ -266,7 +275,7 @@ int rc;
 		rc = max_clusters;
 
 	if (efile) {
-		fclose(efile);
+		bwclose(efile);
 		efile = NULL;
 	}
 
@@ -378,6 +387,8 @@ static char title[MAX_DISPLAYSIZE];
 
 		swab(fat16,fat16,dpb.bpf);
 		swab(tfat,tfat,dpb.bpf);
+		fat_normalize_eoc((unsigned short *)fat16,dpb.maxc,1);		/* $FFF8..$FFFE ends -> $FFFF */
+		fat_normalize_eoc(tfat,dpb.maxc,1);		/* $FFF8..$FFFE ends -> $FFFF */
 	} else {												/* fat12 */
 		if ((fat12=fat1=malloc(dpb.bpf * 4L)) == NULL) {
 			error(dpb.bpf*4,MEMALLOC,"");
@@ -440,7 +451,7 @@ static char title[MAX_DISPLAYSIZE];
 	medic[MSAREA].ob_flags |= HIDETREE;
 	medic[MRAREA].ob_flags &= ~HIDETREE;	/* display logical disk report */
 	if (efile) {
-		fclose(efile);
+		bwclose(efile);
 		efile = NULL;
 	}
 
@@ -584,6 +595,45 @@ PRIVATE void up_dirlist(void)
 	dirlevel--;
 }
 
+/*
+ *	if the FAT chain from 'start' loops, return the cluster whose FAT entry
+ *	closes the loop (cutting it there keeps every cluster of the chain);
+ *	else return 0.  Floyd's cycle detection: no memory, linear time.
+ */
+PRIVATE short next_in_chain(short c)
+{
+short next;
+
+	if (!valid_cluster(c))
+		return 0;
+	next = (short)fat16[c];
+	if ((next == (short)dpb.bitmask) || !valid_cluster(next))
+		return 0;
+	return next;
+}
+
+PRIVATE short chain_loop_end(short start)
+{
+short slow, fast, prev;
+
+	slow = fast = start;
+	do {
+		slow = next_in_chain(slow);
+		fast = next_in_chain(next_in_chain(fast));
+		if (!slow || !fast)
+			return 0;					/* the chain ends: no loop */
+	} while (slow != fast);
+
+	for (slow = start; slow != fast; ) {	/* first cluster of the loop */
+		slow = fat16[slow];
+		fast = fat16[fast];
+	}
+	for (prev = slow; (short)fat16[prev] != slow; )	/* last one: points back to it */
+		prev = fat16[prev];
+
+	return prev;
+}
+
 /*****************************************************************************/
 /***************************************************************************/
 PRIVATE int test_loop(short dstart,char *enddir,short twrite,char *pathin)
@@ -619,9 +669,21 @@ char pathout[MAX_ERRFILEMSGSIZE];
 		if ((curfile->name[0] == DELETION_MARK) || is_lfn(curfile))
 			continue;
 		errflag = 0;
+		if (dirlevel+1 >= MAX_DIR_DEPTH)	/* too deep for dirlist[]: not checked */
+			continue;
 		dirlevel++;
 		st = dirstart = get_word((char *)&curfile->start);
 		ncl = 1;
+
+		if (valid_cluster(st) && ((sc=chain_loop_end(st)) != 0)) {	/* the chain loops */
+			errcnt[BADDIR]++;
+			get_name(curfile,dname);
+			write_errfile("%s%s %s\n",pathin,dname,text[MEDLOG_BADDIR_VC].ob_spec);
+			if (!fix)
+				errflag = 1;
+			fat16[sc] = dpb.bitmask;		/* cut the loop */
+			tfat[sc] = dpb.bitmask;
+		}
 
 		while (fat16[st] != dpb.bitmask) {
 			sc = st;
@@ -658,7 +720,9 @@ char pathout[MAX_ERRFILEMSGSIZE];
 			write_errfile("%s%s %s\n",pathin,dname,text[MEDLOG_BADDIR_DT].ob_spec);
 			if (fix)
 				mustwrite = 1;
-			fat16[dirstart] = 0;
+			/* (its clusters are not freed: they may belong to another
+			 * folder, e.g. an entry pointing to an ancestor; if nothing
+			 * else uses them, they are found as lost clusters) */
 			curfile->name[0] = DELETION_MARK;
 			up_dirlist();
 			continue;
@@ -672,7 +736,9 @@ char pathout[MAX_ERRFILEMSGSIZE];
 			write_errfile("%s%s %s\n",pathin,dname,text[MEDLOG_BADDIR_DT].ob_spec);
 			if (fix)
 				mustwrite = 1;
-			fat16[dirstart] = 0;
+			/* (its clusters are not freed: they may belong to another
+			 * folder, e.g. an entry pointing to an ancestor; if nothing
+			 * else uses them, they are found as lost clusters) */
 			curfile->name[0] = DELETION_MARK;
 			up_dirlist();
 			continue;
@@ -1655,6 +1721,7 @@ BAD *b1;
 			if (log_read(dev,dpb.spf,1,fat16,FAT))
 				return -1;
 			swab((char *)fat16,(char *)fat16,dpb.bpf);
+			fat_normalize_eoc((unsigned short *)fat16,dpb.maxc,1);		/* $FFF8..$FFFE ends -> $FFFF */
 		} else {								/* fat12 */
 			if ((fat12 = malloc(dpb.bpf * 6L)) == NULL) {
 				error(dpb.bpf*6,MEMALLOC,"");
@@ -2584,8 +2651,9 @@ va_list args;
 		return;
 
 	va_start(args,fmt);
-	vfprintf(efile,fmt,args);
+	bwvprintf(efile,fmt,args);
 	va_end(args);
+	bwflush(efile);			/* one write per message: the log survives a crash or a reset */
 }
 
 PRIVATE int open_errfile()
@@ -2594,7 +2662,7 @@ PRIVATE int open_errfile()
 		return TRUE;
 
 	sprintf(medic_fname,"%s" MEDIC_FILE,opt.filepath,'A'+dev);
-	if ((efile=fopen(medic_fname,"wa")) == NULL) {
+	if ((efile=bwcreate(medic_fname,1)) == NULL) {	/* text: CR LF */
 		error(-1L,OPEN,medic_fname);
 		return FALSE;
 	}

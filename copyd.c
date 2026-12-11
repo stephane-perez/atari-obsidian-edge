@@ -13,6 +13,12 @@
  *	Modified for Obsidian Edge (November 2026): FAT32 alert
  *
  *	Modified for Obsidian Edge (November 2026): compiler warnings fixed
+ *
+ *	Modified for Obsidian Edge (November 2026): all end-of-chain values
+ *
+ *	Modified for Obsidian Edge (December 2026): Copy Drive Defrag keeps names to 8.3, upper case
+ *
+ *	Modified for Obsidian Edge (December 2026): folders skipped in the file pass, destination locked (FreeMiNT)
  */
 
 /*
@@ -33,6 +39,7 @@
  *	version 2.57 (january/2017)	roger burrows
  *		prepare for public release
  */
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <aes.h>
@@ -94,7 +101,7 @@ PRIVATE void write_dir(DIRLIST *dir);
 PUBLIC void do_copydefrag(void)
 {
 int dev1, dev2, savedev;
-int rc;
+int rc, locked;
 long totclus;
 char temp[MAX_ALERT_SIZE];
 char path[3];
@@ -114,6 +121,7 @@ char path[3];
 	sprintf(temp,text[PROG_SRCDEST].ob_spec,dev1+'A',dev2+'A');
 	start_bar(temp);
 	dev = dev2;
+	locked = lock_drive(dev2);
 
 	if (get_mybpb(&dpb,dev) < 0)
 		bpb_alert(GEN_BPB_ALERT);
@@ -140,6 +148,8 @@ char path[3];
 		free(fat16);
 		fat16 = NULL;
 	}
+	if (locked)
+		unlock_drive(dev2);
 	dev = savedev;
 	get_mybpb(&dpb,dev);
 	mouse_on();
@@ -212,6 +222,10 @@ char pbuff[MAX_PATHNAME], pathsearch[MAX_PATHNAME], fromfile[MAX_PATHNAME];
 	 */
 	ret = Fsfirst(pathsearch,FA_SYSTEM|FA_HIDDEN);	/* was FA_HIDDEN */
 	while (ret >= 0) {
+		if (dta.fattr & (FA_SUBDIR|FA_VOLUME)) {	/* FreeMiNT may return them here */
+			ret = Fsnext();
+			continue;
+		}
 		sprintf(fromfile,"%s\\%s",path,dta.name);
 
 		if ((curdir->offset == dpb.bpc) && (dirlevel != 0)) {
@@ -440,6 +454,7 @@ char *rootbuf;
 	dirlevel = 0;
 	firstrun = NULL;
 	swab(fat16,fat16,dpb.bpf);
+	fat_normalize_eoc((unsigned short *)fat16,dpb.maxc,1);		/* $FFF8..$FFFE ends -> $FFFF */
 	if (form_run() < 0) {	/* only if insufficient memory, VERY unlikely */
 		free_all_runs();
 		free(rootbuf);
@@ -540,14 +555,21 @@ DIRENTRY dir;
 	memset(&dir,' ',NODE_LENGTH+EXT_LENGTH);
 	memset(dir.reserved,0x00,sizeof(dir.reserved));
 	switch(flag) {
-	case 0:
-		d = dir.name;
-		p = dtap->name;
-		while (*p != '\0') {
-			if (*p == '.') {
-				d = dir.ext;
-				p++;
-			} else *d++ = *p++;
+	case 0:		/* 8.3 name: at most 8 + 3 characters, upper case (FreeMiNT */
+				/* may give longer or lower case names: they overflowed into */
+				/* the attribute and the other fields of the entry) */
+		{
+		char *dot = strrchr(dtap->name,'.');
+		int n;
+
+		for (p = dtap->name, d = dir.name, n = 0; *p && (p != dot) && (n < NODE_LENGTH); p++)
+			if (*p != '.') {
+				*d++ = toupper((unsigned char)*p);
+				n++;
+			}
+		if (dot)
+			for (p = dot+1, d = dir.ext, n = 0; *p && (n < EXT_LENGTH); p++, n++)
+				*d++ = toupper((unsigned char)*p);
 		}
 		break;
 	case 1:
@@ -743,7 +765,8 @@ char pbuff[MAX_PATHNAME], pathsearch[MAX_PATHNAME];
 	}
 	ret = Fsfirst(pathsearch,FA_SYSTEM|FA_HIDDEN);	/* was FA_HIDDEN */
 	while (ret >= 0) {
-		clusters += (dta.fsize+dpb.bpc-1) >> dpb.cluster_shift;
+		if (!(dta.fattr & (FA_SUBDIR|FA_VOLUME)))
+			clusters += (dta.fsize+dpb.bpc-1) >> dpb.cluster_shift;
 		ret = Fsnext();
 	}
 

@@ -12,6 +12,10 @@
  *	Modified for Obsidian Edge (November 2026): free_string()
  *
  *	Modified for Obsidian Edge (November 2026): compiler warnings fixed
+ *
+ *	Modified for Obsidian Edge (November 2026): processor in the version
+ *
+ *	Modified for Obsidian Edge (December 2026): processor no longer in the version
  */
 
 /*

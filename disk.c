@@ -20,6 +20,10 @@
  *	Modified for Obsidian Edge (November 2026): compiler warnings fixed
  *
  *	Modified for Obsidian Edge (November 2026): explicit int comparisons
+ *
+ *	Modified for Obsidian Edge (November 2026): all end-of-chain values
+ *
+ *	Modified for Obsidian Edge (December 2026): destination locked during Copy Drive Image (FreeMiNT)
  */
 
 /*
@@ -129,6 +133,7 @@ int j;
 PUBLIC void fat12_to_fat16(unsigned char *f12,unsigned short *f16)
 {
 int j;
+unsigned short *f16start = f16;
 
 	/*
 	 *	in loop n, we convert clusters 2n and 2n+1 ...
@@ -137,6 +142,7 @@ int j;
 		*f16 = (*f12 | (*(f12+1)<<8)) & 0x0fff;
 		*(f16+1) = ((*(f12+1)>>4) | (*(f12+2)<<4)) & 0x0fff;
 	}
+	fat_normalize_eoc(f16start,dpb.maxc,0);	/* $FF8..$FFE ends -> $FFF */
 }
 
 /*
@@ -485,7 +491,7 @@ char *p, *q;
 PUBLIC void do_copyimage(void)
 {
 int dev1, dev2, savedev;
-int rc;
+int rc, locked;
 char temp[MAX_DISPLAYSIZE];
 
 	wind_update(BEG_UPDATE);
@@ -505,7 +511,10 @@ char temp[MAX_DISPLAYSIZE];
 	sprintf(temp,text[PROG_SRCDEST].ob_spec,'A'+dev1,'A'+dev2);
 	update_barmsg(temp);
 
+	locked = lock_drive(dev2);
 	rc = copy_image(dev1,dev2);		/* perform copy */
+	if (locked)
+		unlock_drive(dev2);
 
 	mouse_on();
 	wind_update(END_UPDATE);

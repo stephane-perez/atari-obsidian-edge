@@ -10,6 +10,12 @@
  *	Modified for Obsidian Edge (November 2026): demo version removed
  *
  *	Modified for Obsidian Edge (November 2026): compiler warnings fixed
+ *
+ *	Modified for Obsidian Edge (December 2026): four-digit years
+ *
+ *	Modified for Obsidian Edge (December 2026): delay() no longer waits for ever (_hz_200 volatile)
+ *	Modified for Obsidian Edge (December 2026): source drive enabled again when the copy is cancelled
+ *	Modified for Obsidian Edge (December 2026): lock_drive()/unlock_drive() (FreeMiNT Dlock)
  */
 
 /*
@@ -47,6 +53,7 @@
 #include <ctype.h>
 #include <dos.h>
 #include <extendos.h>
+#include <mint/mintbind.h>
 #include <portab.h>
 #include <string.h>
 #include <vdi.h>
@@ -74,7 +81,7 @@
 #define DEFAULT_US_FORMAT	((_IDT_12H<<12) + (_IDT_MDY<<8) + DEFAULT_DT_SEPARATOR)
 #define DEFAULT_UK_FORMAT	((_IDT_12H<<12) + (_IDT_DMY<<8) + DEFAULT_DT_SEPARATOR)
 
-#define _hz_200			(*((long *) 0x4ba))
+#define _hz_200			(*((volatile long *) 0x4ba))	/* volatile: GCC would read it once */
 
 #define MAX_UNITS		256				/* arbitrary: see allocate_max_units() */
 
@@ -605,12 +612,13 @@ int i, obj, src, dest;
 	pcsel[obj].ob_flags &= ~TOUCHEXIT;
 
 	strcpy(pcsel[PCNAME].ob_spec,text[PCSEL_DEST].ob_spec);
-	if ((obj=handle_dial(pcsel,0,0,1)) <= 0)
+	obj = handle_dial(pcsel,0,0,1);
+	pcsel[src+PCA].ob_state &= ~DISABLED;	/* reset src for next time, */
+	pcsel[src+PCA].ob_flags |= TOUCHEXIT;	/* also when cancelled */
+	if (obj <= 0)
 		return -1;
 	dest = obj - PCA;
 	pcsel[obj].ob_state &= ~SELECTED;
-	pcsel[src+PCA].ob_state &= ~DISABLED;	/* reset src for next time */
-	pcsel[src+PCA].ob_flags |= TOUCHEXIT;
 
 	if (opt.warn)
 		if (xform_alert(2,CP_WARN_ALERT,dest+'A',src+'A',dest+'A') == 2)
@@ -648,22 +656,22 @@ char d[20], t[20], date_sep, ampm;
 	if (!isprint(date_sep))
 		date_sep = DEFAULT_DT_SEPARATOR;	/* default if all else fails */
 
-	year = (1980 + (date>>9)) % 100;		/* two-digit year ... */
+	year = 1980 + (date>>9);				/* four-digit year */
 	month = (date>>5) & 0x0f;
 	day = date & 0x1f;
 
 	switch((idt_value>>8)&0x03) {
 	case _IDT_MDY:
-		sprintf(d,"%02d%c%02d%c%02d ",month,date_sep,day,date_sep,year);
+		sprintf(d,"%02d%c%02d%c%04d ",month,date_sep,day,date_sep,year);
 		break;
 	case _IDT_DMY:
-		sprintf(d,"%02d%c%02d%c%02d ",day,date_sep,month,date_sep,year);
+		sprintf(d,"%02d%c%02d%c%04d ",day,date_sep,month,date_sep,year);
 		break;
 	case _IDT_YDM:
-		sprintf(d,"%02d%c%02d%c%02d ",year,date_sep,day,date_sep,month);
+		sprintf(d,"%04d%c%02d%c%02d ",year,date_sep,day,date_sep,month);
 		break;
 	default:						/* i.e. _IDT_YMD or some kind of bug ... */
-		sprintf(d,"%02d%c%02d%c%02d ",year,date_sep,month,date_sep,day);
+		sprintf(d,"%04d%c%02d%c%02d ",year,date_sep,month,date_sep,day);
 		break;
 	}
 
@@ -720,4 +728,22 @@ int i;
 	}
 
 	return bitmap;
+}
+
+/*
+ *	under FreeMiNT (and MagiC), a file system keeps sectors of a drive in
+ *	its cache, and may write them back over what Edge writes with Rwabs():
+ *	Dlock() flushes and invalidates them, and keeps other programs off the
+ *	drive until unlock_drive().  Under TOS, Dlock() does not exist (EINVFN).
+ *
+ *	returns TRUE if the drive was locked
+ */
+PUBLIC int lock_drive(int drv)
+{
+	return (Dlock(1,drv) == 0) ? TRUE : FALSE;
+}
+
+PUBLIC void unlock_drive(int drv)
+{
+	Dlock(0,drv);
 }

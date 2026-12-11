@@ -52,6 +52,15 @@ jobs:
           clang --version | head -1
           python3 tools/clang_check.py
 
+      - name: Build for the other processors (68020-60, 68030, 68060, ColdFire)
+        run: |
+          for cpu in 68020-60 68030 68060 coldfire; do
+            make -j"$(nproc)" CPU=$cpu zip
+          done
+          make zip-all                         # 68000 + 68030 + 68060 in one zip
+          ls -l build/*.zip
+          make -j"$(nproc)" CPU=68000 dist     # build/dist holds the 68000 build again
+
       - name: Build with MiNTLib, for comparison
         run: make -j"$(nproc)" LIBC=mintlib BUILD=build/mintlib all
 
@@ -71,6 +80,13 @@ jobs:
             echo
             python3 tools/prg_sizes.py libcmini=build mintlib=build/mintlib "Diamond Edge 2.57=build/de257"
           } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the zips of every processor
+        uses: actions/upload-artifact@v4
+        with:
+          name: obsidian-edge-zips-${{ github.sha }}
+          path: build/*.zip
+          if-no-files-found: error
 
       - name: Upload the Atari files
         uses: actions/upload-artifact@v4

@@ -17,6 +17,17 @@
  *	Modified for Obsidian Edge (November 2026): VFAT long file names
  *
  *	Modified for Obsidian Edge (November 2026): renamed Obsidian Mirror
+ *
+ *	Modified for Obsidian Edge (November 2026): same version as Obsidian Edge
+ *
+ *	Modified for Obsidian Edge (November 2026): all end-of-chain values
+ *
+ *	Modified for Obsidian Edge (November 2026): processor in the version
+ *
+ *	Modified for Obsidian Edge (December 2026): processor no longer in the version
+ *
+ *	Modified for Obsidian Edge (December 2026): folders whose FAT chain loops no longer hang the test;
+ *	an invalid folder entry no longer frees a cluster of another folder
  *		of cluster numbers with the end-of-chain and bad-cluster marks
  */
 
@@ -47,7 +58,7 @@
 /*
  *	stuff (currently) exclusive to dmirror
  */
-#define PROGRAM_VERSION	"2.57"
+#include "../version.h"				/* same version as Obsidian Edge */
 
 #define ABORT_KEY		0x03				/* control-C */
 
@@ -144,6 +155,7 @@ void do_block(short);
 int do_tdisk(void);
 void errmsg(int type,int errnum,char *msg1,char *msg2);
 void fat12_to_fat16(unsigned char *f12,unsigned short *f16);
+void fat_normalize_eoc(unsigned short *f16,int maxc,int isfat16);
 int get_key(void);
 long get_long(char *);
 int get_mybpb(MYBPB *,short);
@@ -163,6 +175,7 @@ int lfn_entries(char *p,char *end);
 char *sort_units(char *inspoint,char *endpoint,int rmdel);
 char *sort_root(char *);
 int test_loop(short dstart,char *enddir);
+static short chain_loop_end(short start);
 void up_dirlist(void);
 void update_last_run(void);
 int val_direntries(DIRENTRY *dirstart,char *end);
@@ -208,7 +221,7 @@ char *p, temp[200];
 	sprintf(app_path,DM_PATH,'A'+boot);
 
 	printf("\r\x1bp                                    \n");	/* inverse video */
-	printf("       Obsidian Mirror v%-6.6s      \n",PROGRAM_VERSION);
+	printf("  Obsidian Mirror v%-14.14s   \n",PROGRAM_VERSION);
 	printf("    based on Diamond Mirror by      \n");
 	printf("    \275 1992-2003 Roger Burrows       \n");
 	printf(" based on code by Robert D. Luneski \n");
@@ -360,7 +373,7 @@ short lastdev;
 				fflush(stdout);
 			}
 		}
-		printf("\nYou should run Diamond Edge IMMEDIATELY");
+		printf("\nYou should run Obsidian Edge IMMEDIATELY");
 		printf("\nPress any key to exit Obsidian Mirror");
 		get_key();
 		error = -1;
@@ -452,6 +465,8 @@ char *fat1, *fat2;
 
 		swab(fat16,fat16,dpb.bpf);
 		swab(tfat,tfat,dpb.bpf);
+		fat_normalize_eoc((unsigned short *)fat16,dpb.maxc,1);		/* $FFF8..$FFFE ends -> $FFFF */
+		fat_normalize_eoc((unsigned short *)tfat,dpb.maxc,1);		/* $FFF8..$FFFE ends -> $FFFF */
 	} else {
 		if ((fat12=malloc(dpb.bpf*4)) == NULL) {
 			errmsg(OTHER_ERROR,0,"Insufficient memory for","FATs");
@@ -789,6 +804,7 @@ long maxclus, ncdata;
 void fat12_to_fat16(unsigned char *f12,unsigned short *f16)
 {
 int j;
+unsigned short *f16start = f16;
 
 	/*
 	 *	in loop n, we convert clusters 2n and 2n+1 ...
@@ -797,6 +813,7 @@ int j;
 		*f16 = (*f12 | (*(f12+1)<<8)) & 0x0fff;
 		*(f16+1) = ((*(f12+1)>>4) | (*(f12+2)<<4)) & 0x0fff;
 	}
+	fat_normalize_eoc(f16start,dpb.maxc,0);	/* $FF8..$FFE ends -> $FFF */
 }
 
 /*
@@ -1032,6 +1049,44 @@ short st;
  *
  *	source:	medic1.c
  */
+/*
+ *	as in medic1.c: the cluster whose FAT entry closes a loop in the chain
+ *	from 'start', or 0 (Floyd's cycle detection)
+ */
+static short next_in_chain(short c)
+{
+short next;
+
+	if (!valid_cluster(c))
+		return 0;
+	next = fat16[c];
+	if ((next == (short)dpb.bitmask) || !valid_cluster(next))
+		return 0;
+	return next;
+}
+
+static short chain_loop_end(short start)
+{
+short slow, fast, prev;
+
+	slow = fast = start;
+	do {
+		slow = next_in_chain(slow);
+		fast = next_in_chain(next_in_chain(fast));
+		if (!slow || !fast)
+			return 0;
+	} while (slow != fast);
+
+	for (slow = start; slow != fast; ) {
+		slow = fat16[slow];
+		fast = fat16[fast];
+	}
+	for (prev = slow; fat16[prev] != slow; )
+		prev = fat16[prev];
+
+	return prev;
+}
+
 int test_loop(short dstart,char *enddir)
 {
 short st, sc;
@@ -1062,9 +1117,16 @@ char dname[MAX_FILENAME];
 	for ( ; (curfile->attr == FA_SUBDIR) || is_lfn(curfile); curfile++) {	/* long names precede their entry */
 		if ((curfile->name[0] == DELETION_MARK) || is_lfn(curfile))
 			continue;
+		if (dirlevel+1 >= MAX_DIR_DEPTH)	/* too deep for dirlist[]: not checked */
+			continue;
 		dirlevel++;
 		st = dirstart = get_word((char *)&curfile->start);
 		ncl = 1;
+		if (valid_cluster(st) && ((sc=chain_loop_end(st)) != 0)) {	/* the chain loops */
+			errcnt[BADDIR]++;
+			fat16[sc] = dpb.bitmask;		/* cut the loop */
+			tfat[sc] = dpb.bitmask;
+		}
 		while (fat16[st] != (short)dpb.bitmask) {
 			sc = st;
 			st = fat16[st];
@@ -1112,8 +1174,7 @@ char dname[MAX_FILENAME];
 		start = get_word((char *)&dotfile->start);
 		if ((strcmp(dname,".") != 0) || (start != dirstart)) {
 			errcnt[BADDIR]++;
-			fat16[dirstart] = 0;
-			curfile->name[0] = DELETION_MARK;
+			curfile->name[0] = DELETION_MARK;	/* (clusters not freed: see medic1.c) */
 			up_dirlist();
 			continue;
 		}
@@ -1122,8 +1183,7 @@ char dname[MAX_FILENAME];
 		start = get_word((char *)&dotfile->start);
 		if ((strcmp(dname,"..") != 0) || (start != dstart)) {
 			errcnt[BADDIR]++;
-			fat16[dirstart] = 0;
-			curfile->name[0] = DELETION_MARK;
+			curfile->name[0] = DELETION_MARK;	/* (clusters not freed: see medic1.c) */
 			up_dirlist();
 			continue;
 		}

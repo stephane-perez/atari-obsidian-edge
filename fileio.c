@@ -17,6 +17,8 @@
  *	Modified for Obsidian Edge (November 2026): compiler warnings fixed
  *
  *	Modified for Obsidian Edge (November 2026): CR of CR LF line ends removed
+ *
+ *	Modified for Obsidian Edge (December 2026): buffered reading
  */
 
 /*
@@ -47,6 +49,7 @@
 #include "edgedefs.h"
 #include "miscdef.h"
 #include "proto.h"
+#include "bufread.h"
 
 #define MODULE_NUMBER	4		/* used by error() macro */
 
@@ -74,7 +77,7 @@ MLOCAL TEDINFO *tval, *tmirror;
 /*
  *	function prototypes
  */
-PRIVATE int fgets_nl(char *temp,int maxlen,FILE *t);
+PRIVATE int fgets_nl(char *temp,int maxlen,BFILE *t);
 PRIVATE void get_newprefs(OPT *opt);
 PRIVATE int get_oldprefs(OPT *opt);
 PRIVATE int get_path_length(char *path);
@@ -103,42 +106,42 @@ PUBLIC void init_prefs(void)
 PRIVATE int get_oldprefs(OPT *opt)
 {
 int i;
-FILE *t;
+BFILE *t;
 char temp[MAX_PATHNAME];
 
 	sprintf(temp,"%s%s",app_path,PREFS_FILE);
-	if (!(t=fopen(temp,"rb")))			/* no prefs file */
+	if (!(t=bopen(temp)))				/* no prefs file */
 		return 0;
-	if (fgetw(t) != PREFMAGIC) {		/* not old style */
-		fclose(t);
+	if (bgetw(t) != PREFMAGIC) {		/* not old style */
+		bclose(t);
 		return 0;
 	}
 
-	opt->novice = fgetw(t);
-	opt->warn = fgetw(t);
-	opt->mpause = fgetw(t);
+	opt->novice = bgetw(t);
+	opt->warn = bgetw(t);
+	opt->mpause = bgetw(t);
 	fgets_nl(temp,MAX_PATHNAME,t);		/* throw away mirror path */
 	fgets_nl(temp,MAX_PATHNAME,t);
 	copy_to_edgepath(opt->filepath,temp);	/* use validation path for everything */
 	fgets_nl(temp,MAX_PATHNAME,t);		/* we throw this one away ... */
-	opt->visual = fgetw(t);
-	opt->noheader = fgetw(t);
-	opt->datemode = fgetw(t);
-	opt->optfull = fgetw(t);
-	opt->priority = fgetw(t);
-	opt->rmdel = fgetw(t);
-	opt->autofix = fgetw(t);
-	opt->ignore = fgetw(t);
-	opt->savelost = fgetw(t);
-	opt->autofix |= fgetw(t);			/* compensate for old prefs file design error */
-	opt->ignore |= fgetw(t);			/* likewise */
-	opt->savelost |= fgetw(t);			/* and again */
-	opt->usemirror = fgetw(t);
-	opt->disablezero = fgetw(t);
+	opt->visual = bgetw(t);
+	opt->noheader = bgetw(t);
+	opt->datemode = bgetw(t);
+	opt->optfull = bgetw(t);
+	opt->priority = bgetw(t);
+	opt->rmdel = bgetw(t);
+	opt->autofix = bgetw(t);
+	opt->ignore = bgetw(t);
+	opt->savelost = bgetw(t);
+	opt->autofix |= bgetw(t);			/* compensate for old prefs file design error */
+	opt->ignore |= bgetw(t);			/* likewise */
+	opt->savelost |= bgetw(t);			/* and again */
+	opt->usemirror = bgetw(t);
+	opt->disablezero = bgetw(t);
 	for (i = 0, opt->multi = 0UL; i < 16; i++)	/* 16 is the number of devices in the old file ... */
-		if (fgetw(t))
+		if (bgetw(t))
 			opt->multi |= 1<<i;
-	fclose(t);
+	bclose(t);
 
 	sprintf(temp,"%s%s",app_path,PREFS_FILE);
 	remove(temp);
@@ -146,13 +149,13 @@ char temp[MAX_PATHNAME];
 	return 1;
 }
 
-PRIVATE int fgets_nl(char *temp,int maxlen,FILE *t)
+PRIVATE int fgets_nl(char *temp,int maxlen,BFILE *t)
 {
 int i;
 char *p;
 
 	temp[maxlen-1] = '\0';
-	if (!fgets(temp,maxlen-1,t)) {
+	if (!bgets(temp,maxlen-1,t)) {
 		*temp = '\0';
 		return -1;
 	}
@@ -909,13 +912,13 @@ clock_t end;
 /***************************************************************************/
 PUBLIC void print_file()
 {
-FILE *f;
+BFILE *f;
 char temp[MAX_PATHNAME], fname[MAX_PATHNAME];
 
 	if (get_existing_fname(fname,app_path,"",text[PRINT_FSEL].ob_spec) == 0)
 		return;
 
-	if ((f=fopen(fname,"ra")) == NULL) {
+	if ((f=bopen(fname)) == NULL) {
 		error(-1L,OPEN,fname);
 		return;
 	}
@@ -924,7 +927,7 @@ char temp[MAX_PATHNAME], fname[MAX_PATHNAME];
 		if (!print_string(temp))
 			break;
 
-	fclose(f);
+	bclose(f);
 }
 
 /***************************************************************************/

@@ -19,6 +19,11 @@
  *	Modified for Obsidian Edge (November 2026): FAT32 alert
  *
  *	Modified for Obsidian Edge (November 2026): compiler warnings fixed
+ *
+ *	Modified for Obsidian Edge (November 2026): all end-of-chain values
+ *
+ *	Modified for Obsidian Edge (December 2026): Frag Map: folder loops and depth,
+ *	Continue/Abort on memory errors, Esc interrupts
  *		of cluster numbers with the end-of-chain and bad-cluster marks
  */
 
@@ -129,6 +134,8 @@ PRIVATE int get_fileinfo(DIRLIST *source);
 PRIVATE int load_dir(unsigned short *f16,short clus);
 PRIVATE int process_dir(unsigned short *f16,short clus,FRAGINFO *frag);
 PRIVATE int zero_data(void);
+PRIVATE int map_nomem(long n,int pgmloc);
+PRIVATE int map_interrupted(void);
 
 
 /*
@@ -319,6 +326,7 @@ char *f12;
 			return -1;
 		}
 		swab(f16,f16,dpb.bpf);
+		fat_normalize_eoc(f16,dpb.maxc,1);		/* $FFF8..$FFFE ends -> $FFFF */
 	} else {									/* fat12 */
 		if ((f16=malloc(dpb.bpf*3L)) == NULL) {	/* allow for fat12->fat16 expansion */
 			error(dpb.bpf*3,MEMALLOC,"");
@@ -370,7 +378,14 @@ char *f12;
 	draw_block(0,CLUSTER_OK);
 	draw_block(1,CLUSTER_OK);
 
-	if (frag_loop(f16,0,&frag) > 0) {	/* exit immediately if insufficient memory */
+	i = frag_loop(f16,0,&frag);
+	if (i == 2) {						/* Abort or Esc */
+		free(f16);
+		bigbad = 0;
+		xform_alert(1,DM_ABORT_ALERT);
+		return -1;
+	}
+	if (i > 0) {						/* no memory for the root */
 		free(f16);
 		return -1;
 	}
@@ -465,7 +480,8 @@ char *f12;
 /*
  *	frag_loop(): check all files in directory for fragmentation
  *	returns:	0	check completed OK
- *				1	insufficient memory
+ *				1	insufficient memory (Continue)
+ *				2	Abort or Esc: stop everything
  *				-1	serious directory error (also sets 'bigbad')
  */
 PRIVATE int frag_loop(unsigned short *f16,short clus,FRAGINFO *frag)
@@ -487,14 +503,16 @@ int rc;
 /*
  *	read in directory
  *		returns:	0	all OK
- *					1	insufficient memory
- *					-1	error doing read, or invalid cluster
+ *					1	insufficient memory (Continue)
+ *					2	Abort or Esc
+ *					-1	error doing read, invalid cluster, loop
  */
 PRIVATE int load_dir(unsigned short *f16,short clus)
 {
-DIRLIST *curdir;
+DIRLIST *curdir, *prev;
 short st;
 unsigned short ls;
+int numclus;
 
 	st = clus;
 	if (st) {
@@ -505,9 +523,9 @@ unsigned short ls;
 		curdir->firstcluster = st;
 		curdir->xtradir = NULL;
 		if ((dirlist[dirlevel].dirbuf=calloc(1,dpb.bpc)) == NULL) {
-			error(dpb.bpc,MEMALLOC,"");
-			return 1;
+			return map_nomem(dpb.bpc,ERROR_LINENUM);
 		}
+		numclus = 0;
 		while (TRUE) {
 			ls = logsector(st);
 			if (log_read(dev,dpb.spc,ls,curdir->dirbuf,DIR))
@@ -517,20 +535,23 @@ unsigned short ls;
 			if (st == (short)dpb.bitmask)
 				break;
 
-			if (!valid_cluster(st))
+			if (!valid_cluster(st) || (++numclus > dpb.cdata))
 				return -1;
+			for (prev = &dirlist[dirlevel]; prev; prev = prev->xtradir)
+				if (prev->firstcluster == st)	/* loop in the chain */
+					return -1;
+			if (map_interrupted())
+				return 2;
 
 			if ((curdir->xtradir=calloc(1,sizeof(DIRLIST))) == NULL) {
-				error(sizeof(DIRLIST),MEMALLOC,"");
-				return 1;
+				return map_nomem(sizeof(DIRLIST),ERROR_LINENUM);
 			}
 			curdir = curdir->xtradir;
 			curdir->offset = 0;
 			curdir->firstcluster = st;
 			curdir->xtradir = NULL;
 			if ((curdir->dirbuf=calloc(1,dpb.bpc)) == NULL) {
-				error(dpb.bpc,MEMALLOC,"");
-				return 1;
+				return map_nomem(dpb.bpc,ERROR_LINENUM);
 			}
 		}
 		return 0;
@@ -545,8 +566,7 @@ unsigned short ls;
 	dirlist[0].offset = 0;
 	dirlist[0].xtradir = NULL;
 	if ((dirlist[0].dirbuf=malloc(dpb.rdb)) == NULL) {
-		error(dpb.rdb,MEMALLOC,"");
-		return 1;
+		return map_nomem(dpb.rdb,ERROR_LINENUM);
 	}
 	if (log_read(dev,dpb.rds,1+2*dpb.spf,dirlist[0].dirbuf,DIR))
 		return -1;
@@ -560,7 +580,7 @@ unsigned short ls;
  */
 PRIVATE int process_dir(unsigned short *f16,short clus,FRAGINFO *frag)
 {
-int numclus, rc = 0;
+int numclus, rc = 0, i;
 DIRLIST *curdir, *next;
 short prev, st, numfrags, sz, fill;
 
@@ -571,6 +591,8 @@ short prev, st, numfrags, sz, fill;
 	curdir = &dirlist[dirlevel];
 
 	while(get_fileinfo(curdir)) {
+		if (map_interrupted())
+			return 2;
 		curdir->offset += sizeof(DIRENTRY);
 		if (dirlevel > 0) {
 			if (curdir->offset == dpb.bpc)		/* chain to next directory cluster for next time */
@@ -590,10 +612,17 @@ short prev, st, numfrags, sz, fill;
 		 *	process subdirectories
 		 */
 		if (finfo.attr & FA_SUBDIR) {
-			dirlevel++;
 			frag->totfolders++;
-			if (frag_loop(f16,finfo.start,frag) > 0)
-				break;
+			for (i = 1; i <= dirlevel; i++)	/* a folder of its own ancestors? */
+				if (dirlist[i].firstcluster == finfo.start)
+					break;
+			if ((i <= dirlevel) || (dirlevel+1 >= MAX_DIR_DEPTH)) {
+				rc = -1;
+				continue;
+			}
+			dirlevel++;
+			if (frag_loop(f16,finfo.start,frag) == 2)
+				return 2;
 			continue;
 		}
 
@@ -990,4 +1019,30 @@ char *readbuf = NULL;
 
 	free(readbuf);
 	return 0;
+}
+
+/*
+ *	out of memory while drawing the map: Continue (skip this folder,
+ *	returns 1) or Abort (returns 2)
+ */
+PRIVATE int map_nomem(long n,int pgmloc)
+{
+	return (xform_alert(1,DM_NOMEM_ALERT,(int)n,pgmloc) == 2) ? 2 : 1;
+}
+
+/*
+ *	Esc (or Control-C) pressed?
+ */
+PRIVATE int map_interrupted(void)
+{
+short which, kr, dummy;
+
+	which = evnt_multi(MU_KEYBD | MU_TIMER,
+					   0, 0, 0,
+					   0, 0, 0, 0, 0,
+					   0, 0, 0, 0, 0,
+					   NULL, 0, 0,
+					   &dummy, &dummy, &dummy, &dummy, &kr, &dummy);
+
+	return (which & MU_KEYBD) && (((kr & 0xff) == 27) || ((kr & 0xff) == 3));
 }

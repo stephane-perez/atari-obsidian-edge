@@ -9,6 +9,154 @@ the `VERSION` file.
 User-visible changes are also summarised, in plain ASCII for the Atari, in
 [`DOC/CHANGES.TXT`](DOC/CHANGES.TXT).
 
+## [Unreleased]
+
+### Added
+- `make zip-all`: one zip with the 68000, 68030 and 68060 programs side by
+  side in `OBSIDIAN` (`EDGE_030.PRG`, `DMIRR030.PRG`, `EDGE_060.PRG`,
+  `DMIRR060.PRG`), sharing `EDGE.RSC` and `HELP`; built by the CI too.
+
+## [0.1.3] - 2026-12-10
+
+### Fixed
+- Copy Drive Defrag under FreeMiNT wrote bad directory entries on the
+  destination (seen on a Falcon CT60, FreeMiNT 1.16.1; fine under TOS).
+  Two causes are addressed, neither verified under FreeMiNT yet: the file
+  pass of the copy now skips folders and volume labels (FreeMiNT may return
+  them to `Fsfirst()` without `FA_SUBDIR`; they became file entries with a
+  folder attribute and no cluster), and the destination drive is locked with
+  `Dlock()` while Edge writes its sectors (the file system's cache could
+  write old sectors back over them). Copy Drive Image locks it too.
+
+## [0.1.2] - 2026-12-08
+
+### Fixed
+- Copy Drive Image / Copy Drive Defrag: cancelling the choice of the
+  destination left the source drive disabled in the drive selector until
+  Edge was restarted.
+- Copy Drive Defrag: the 8.3 names returned by `Fsfirst()`/`Fsnext()` were
+  copied without limits; a longer or lower-case name (as FreeMiNT may
+  return) overflowed into the attribute and other fields of the directory
+  entry. Names are now cut to 8 + 3 characters and put in upper case.
+  (Hypothesis for the "bad directory entries" found by Medic after a copy
+  under FreeMiNT; not verified under FreeMiNT.)
+- Partition editor: a partition larger than the editor's limit (FAT32,
+  ext2 or an XGM entry covering them, on big disks partitioned by HDDRIVER)
+  was taken for garbage, and the partitions after it disappeared from the
+  table, which installing would have written back. Such disks are now
+  refused (new alert `PT_BIGPART_ALERT`, free string 77).
+
+## [0.1.1] - 2026-12-08
+
+### Fixed
+
+- Create CRC/Sum File never gave control back after "Creation of validation
+  file completed successfully" (only a reset got out), and Copy Drive could
+  hang the same way: `delay()` read the system timer `_hz_200` without
+  `volatile`, and GCC compiled its wait loop as a jump to itself (a GCC
+  port bug; Lattice C read the timer each time).
+
+- Medic and Obsidian Mirror hung for ever on a folder whose FAT chain loops
+  (Obsidian Mirror then blocked the boot from the AUTO folder; also in
+  Diamond Edge 2.57). The loop is now found (Floyd's cycle detection),
+  reported as an invalid directory and cut by Fix. Folders nested deeper
+  than 20 levels no longer overflow the directory table.
+- Medic Fix: deleting an invalid folder entry freed its first cluster even
+  when that cluster belonged to another folder (an entry pointing to one of
+  its ancestors destroyed that ancestor). The clusters are no longer freed
+  there; unused ones are found as lost clusters.
+
+- Undelete: the search mask did not accept `*`, and `?` and `.` were only
+  recognised by their key positions on a QWERTY keyboard. The field now
+  takes `*`, `?` and `.` by their characters, on any keyboard (also from
+  the numeric keypad).
+
+- Text files are read much faster: libcmini's `fgetc()`/`fgets()` make one
+  GEMDOS `Fread()` call per character. A small buffered reader
+  (`port/bufread.c`, 4 KB buffer) is now used by the text viewer (help files
+  F1-F5, View File: 3 `Fread()` calls instead of about 2350 for three pages
+  of FILE.HLP), Print File, the validation file (Validate), `EDGE.INF`, the
+  old preferences file and Obsidian Mirror's `DMIRROR.INF`.
+- Text files are written much faster too: libcmini's `fprintf()` makes one
+  `Fwrite()` call per character. `port/bufread.c` also has a buffered writer
+  (text files keep their CR LF line ends), used for the validation file
+  (1 `Fwrite()` instead of 1664 for 59 files), `VALID_X.ERR`, `EDGE.INF`
+  and `DMIRROR.INF` (5 instead of 219), and the Medic log `MEDIC_X.ERR`,
+  which is written one line at a time so that it survives a crash or a
+  reset. The files are byte for byte the same as before.
+- Validate: the end of the validation file was detected one entry late
+  (`feof()`), which added an empty entry and wrote a byte before its name.
+
+- Undelete found no deleted file on disks written by VFAT systems (Windows,
+  Linux, mtools, MiNT...): they store the creation time in the "reserved"
+  bytes of the directory entry, and Undelete took every such entry for
+  garbage (also in Diamond Edge 2.57).
+
+- Frag Map: a folder whose cluster chain loops, or a folder entry pointing
+  to one of its own ancestors, made the map allocate memory until none was
+  left, then show "Not enough memory" alerts again and again (only a reset
+  got out). Both are now reported as disk errors (run Medic), and folders
+  nested deeper than 20 levels no longer overflow the directory table.
+- Frag Map: the "Not enough memory" alert has Continue (skip that folder) and
+  Abort buttons; Esc (or Control-C) interrupts the map. Both say the map was
+  interrupted.
+- The processor is no longer shown in the About box nor in the Obsidian
+  Mirror banner (only in the zip name and README.TXT).
+
+- Dates are shown with four-digit years (DD/MM/YYYY), in Create CRC file,
+  Validate, Undelete and everywhere `decode_date_time()` is used.
+- Undelete: the list lines have buffers of their own (long lines could
+  overflow the resource strings).
+- Keyboard shortcuts of the buttons (Alt-I Disk Info, Alt-M Frag Map, Alt-A
+  All Info, Alt-P Print) were QWERTY scan codes: on an AZERTY keyboard Alt-M
+  and Alt-A did nothing. They now use the letter of the keyboard's layout
+  (Keytbl), like the menu shortcuts. Tested in Hatari with the French
+  TOS 1.04.
+- Partitioning, Restore SCSI Mirror: disks with a DOS (MBR) or GPT partition
+  table (EmuTOS, HDDriver, PC-formatted CompactFlash and SD cards) are now
+  refused with a message. Their sector 0 was read as an Atari (AHDI) root
+  sector, whose entries overlap the DOS table: installing partition
+  information would have destroyed it. Hybrid sectors (Atari and DOS tables)
+  are refused too. The check is also made just before sector 0 is written.
+- End of FAT chains written as `$FFF8`–`$FFFE` (`$FF8`–`$FFE` in a 12-bit
+  FAT), allowed by Microsoft's specification, were taken for bad FAT entries:
+  Medic reported every such file and folder and "Fix now" truncated them.
+  They are now read as end of chain (`fatutil.c`, Edge and Obsidian Mirror).
+  Tested in Hatari: on a disk whose 85 chains end with `$FFF8`, Diamond Edge
+  2.57 reports 82 bad FAT entries and 3 invalid directories, Obsidian Edge
+  none.
+
+- Partition editor: FAT32 partitions (id `F32`, e.g. made by HDDRIVER) are
+  protected. Installing a partition table that would move, resize or remove
+  one is refused (alert F32_KEEP_ALERT), and only GEM and BGM partitions are
+  rebuilt (alert F32_REBUILD_ALERT for the others: they used to get a GEM
+  boot sector and FATs). Tested in Hatari (TOS 1.62 + HDDRIVER, SD card with
+  a BGM and an F32 partition): "Clear" then "Install partition info only" is
+  refused and the disk is unchanged; "Install and rebuild all" rebuilds the
+  BGM partition and leaves every sector of the F32 one untouched.
+
+### Changed
+- Menus: the program tells the menu items apart by their object number
+  alone, whatever menu they are in, so the menus can be reorganised in
+  `EDGE.RSC` (e.g. "Partition Hard Disk" moved from Medic to Utility)
+  without changing the code; `edge.h` must be regenerated with the resource.
+- `EDGE.RSC` (edited with `tools/rsc_patch.py`): "Diamond Edge" replaced by
+  "Obsidian Edge" in the alerts GEN_CHGRES_ALERT, GEN_NOHNDL_ALERT,
+  GEN_INSTAL_ALERT, REG_WARNING and VL_BADVAL_ALERT, the Preferences dialog
+  title, and the Medic titles ("Obsidian Disk Medic", "... Report"); new
+  alerts FOREIGN_DISK_ALERT (72, its text was in the code), F32_KEEP_ALERT
+  (73) and F32_REBUILD_ALERT (74), named in `edge.h` and `EDGE.HRD`.
+- `tools/rsc_patch.py`: replaces texts and adds free strings in a GEM
+  resource file without an Atari resource editor (colour icon extension
+  kept).
+- Obsidian Mirror (`DMIRROR.PRG`) has the same version as Obsidian Edge
+  (it showed 2.57); its "run Edge immediately" message names Obsidian Edge.
+- Help files: "Diamond Edge" replaced by "Obsidian Edge", except the
+  "Diamond Edge Extensible Help System" headers, the references to the
+  Diamond Edge manual and the credits. The "About Obsidian Edge" help topic,
+  `README.md` and `README.TXT` give the address of the Diamond Edge 2.57
+  manual (PDF, not included).
+
 ## [0.1.0] - 2026-11-25
 
 ### Changed
@@ -22,6 +170,16 @@ User-visible changes are also summarised, in plain ASCII for the Atari, in
   and "Serial number" fields are gone.
 
 ### Added
+- Builds for other processors: `make CPU=68020-60|68030|68060|coldfire`
+  (FireBee), one zip each, named after the processor, which the About box
+  and the Obsidian Mirror banner show after the version (`0.1.0-030`). The
+  CI builds them all. libcmini is built for every processor the cross
+  compiler has. ColdFire: the assembler routines it cannot run (memory copy
+  and compare, cold boot) have C versions (`port/cfport.c`), and
+  `mediach.S` and `xhdi.S` use instructions that both families have.
+  Tested in Hatari (TT, 68030 and 68060, EmuTOS): Optimize gives the same
+  image as the 68000 build and Diamond Edge 2.57. The ColdFire build is
+  not tested (no FireBee emulator).
 - CI: static checks with clang (`tools/clang_check.py`): any clang warning,
   and any comparison between a `short` and an `unsigned short` (16 bits in
   Lattice C, `int` in GCC: the cause of the FAT end-of-chain bug), fails

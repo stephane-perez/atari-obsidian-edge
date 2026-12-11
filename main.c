@@ -12,6 +12,12 @@
  *	Modified for Obsidian Edge (November 2026): FAT32 partitions recognised and refused
  *
  *	Modified for Obsidian Edge (November 2026): compiler warnings fixed
+ *
+ *	Modified for Obsidian Edge (December 2026): menu items handled whatever their menu
+ *
+ *	Modified for Obsidian Edge (December 2026): Alt shortcuts of the buttons follow the keyboard layout
+ *
+ *	Modified for Obsidian Edge (December 2026): Undelete search mask accepts * and ?, on any keyboard
  */
 
 /*
@@ -505,26 +511,30 @@ int rc;
 //		if ((key != ALT_W) && (key != CNTRL_Q))
 //			return;
 
-	switch(key) {
 	/*
-	 *	the following keyboard shortcuts are otherwise selected via buttons
+	 *	the following keyboard shortcuts are otherwise selected via buttons;
+	 *	the letter is that of the keyboard's layout (Keytbl), as for the menu
+	 *	shortcuts, not that of a QWERTY scan code: Alt-M is the M key of an
+	 *	AZERTY keyboard too
 	 */
-	case ALT_I:
-		do_diskinfo();
-		break;
+	if (keystate == K_ALT) {
+		switch(stdkey(key)) {
+		case 'I':
+			do_diskinfo();
+			return;
+		case 'M':
+			do_diskmap();
+			return;
+		case 'A':
+			do_chart(-1);
+			return;
+		case 'P':
+			do_infoprint();
+			return;
+		}
+	}
 
-	case ALT_M:
-		do_diskmap();
-		break;
-
-	case ALT_A:
-		do_chart(-1);
-		break;
-
-	case ALT_P:
-		do_infoprint();
-		break;
-
+	switch(key) {
 	/*
 	 *	these are here because there is (at the moment) no function key
 	 *	mapping in menu_keyshort() ... 
@@ -632,12 +642,12 @@ TEDINFO *ted;
 		udo_find((obj==UFIND)?0:1);
 		objc_xdsel(undel,obj);
 		objc_edit(undel,edit_obj,0,&edpos,EDINIT);
-	} else if ((key == DOT1) || (key == DOT2) || (key == SPACE)) {
+	} else if ((c == '.') || (key == SPACE)) {	/* ASCII: any keyboard layout */
 		ted = (TEDINFO *) (undel+edit_obj)->ob_spec;
 		len = strlen(ted->te_ptext);
 		for (i = len; i < 7; i++)											//MAGNUM
 			objc_edit(undel,edit_obj,SPACE,&edpos,EDCHAR);
-	} else if ((key == QMARK) || (key == ESC) || (key == BS) || (key == DEL) || (key == RT_ARROW) || (key == LF_ARROW)) {
+	} else if ((c == '?') || (c == '*') || (key == ESC) || (key == BS) || (key == DEL) || (key == RT_ARROW) || (key == LF_ARROW)) {
 		objc_edit(undel,edit_obj,key,&edpos,EDCHAR);
 	} else if (isalnum(c) || (c == '_')) {
 		objc_edit(undel,edit_obj,key,&edpos,EDCHAR);
@@ -746,303 +756,283 @@ short title, item;
 	title = msg_buf[3];		/* remember because msg_buf[] may get overwritten */
 	item = msg_buf[4];
 
-	switch(title) {
-	case DESKBAR:
+	/*
+	 *	the items are told apart by their object number alone (unique in the
+	 *	menu tree), whatever menu they are in: the menus can be reorganised in
+	 *	the resource file without changing this code
+	 */
+	if (title == DESKBAR)
 		handle_dial(about,0,0,0);
+	else switch(item) {
+	case BYEBYE:
+		byebye = TRUE;
 		break;
-	case FILEBAR:
-		switch(item) {
-		case BYEBYE:
-			byebye = TRUE;
+	case SHOW:
+		if (!windhidden)
 			break;
-		case SHOW:
-			if (!windhidden)
+		windhidden = 0;
+		menu_toggle();
+		wind_open(win1,fullx,fully,fullw,fullh);
+		form_dial(FMD_FINISH,0,0,0,0,workx,worky,workw,workh);
+		break;
+	case PREF:
+		do_prefs(&opt);
+		break;
+	case OFULL:
+		menu[OFULL].ob_state |= CHECKED;
+		menu[OCOMP].ob_state &= ~CHECKED;
+		break;
+	case OCOMP:
+		menu[OCOMP].ob_state |= CHECKED;
+		menu[OFULL].ob_state &= ~CHECKED;
+		break;
+	case OREAD:
+		menu[OREAD].ob_state |= CHECKED;
+		menu[OWRITE].ob_state &= ~CHECKED;
+		break;
+	case OWRITE:
+		menu[OWRITE].ob_state |= CHECKED;
+		menu[OREAD].ob_state &= ~CHECKED;
+		break;
+	case ORMDEL:
+		menu[ORMDEL].ob_state ^= CHECKED;
+		break;
+	case OAUTOFIX:
+		if (menu[OAUTOFIX].ob_state & CHECKED) {
+			menu[OAUTOFIX].ob_state &= ~CHECKED;
+			menu[MAUTOFIX].ob_state &= ~CHECKED;
+		} else {
+			menu[OAUTOFIX].ob_state |= CHECKED;
+			menu[MAUTOFIX].ob_state |= CHECKED;
+		}
+		break;
+	case OIGNORE:
+		if (menu[OIGNORE].ob_state & CHECKED) {
+			menu[OIGNORE].ob_state &= ~CHECKED;
+			menu[MIGNORE].ob_state &= ~CHECKED;
+		} else {
+			menu[OIGNORE].ob_state |= CHECKED;
+			menu[MIGNORE].ob_state |= CHECKED;
+		}
+		break;
+	case OSAVLOST:
+		if (menu[OSAVLOST].ob_state & CHECKED) {
+			menu[OSAVLOST].ob_state &= ~CHECKED;
+			menu[MSAVLOST].ob_state &= ~CHECKED;
+		} else {
+			menu[OSAVLOST].ob_state |= CHECKED;
+			menu[MSAVLOST].ob_state |= CHECKED;
+		}
+		break;
+	case OVISUAL:
+		if (menu[OVISUAL].ob_state & CHECKED) {
+			menu[OVISUAL].ob_state &= ~CHECKED;
+			menu[MVISUAL].ob_state &= ~CHECKED;
+		} else {
+			menu[OVISUAL].ob_state |= CHECKED;
+			menu[MVISUAL].ob_state |= CHECKED;
+		}
+		break;
+	case DOOPT:
+		set_opt();
+		if (opt.warn)
+			if (xform_alert(2,OP_RECOVER_ALERT) == 2)
 				break;
-			windhidden = 0;
-			menu_toggle();
-			wind_open(win1,fullx,fully,fullw,fullh);
-			form_dial(FMD_FINISH,0,0,0,0,workx,worky,workw,workh);
-			break;
-		case PREF:
-			do_prefs(&opt);
-			break;
-		}
-		break;
-	case OPTBAR:
-		switch(item) {
-		case OFULL:
-			menu[OFULL].ob_state |= CHECKED;
-			menu[OCOMP].ob_state &= ~CHECKED;
-			break;
-		case OCOMP:
-			menu[OCOMP].ob_state |= CHECKED;
-			menu[OFULL].ob_state &= ~CHECKED;
-			break;
-		case OREAD:
-			menu[OREAD].ob_state |= CHECKED;
-			menu[OWRITE].ob_state &= ~CHECKED;
-			break;
-		case OWRITE:
-			menu[OWRITE].ob_state |= CHECKED;
-			menu[OREAD].ob_state &= ~CHECKED;
-			break;
-		case ORMDEL:
-			menu[ORMDEL].ob_state ^= CHECKED;
-			break;
-		case OAUTOFIX:
-			if (menu[OAUTOFIX].ob_state & CHECKED) {
-				menu[OAUTOFIX].ob_state &= ~CHECKED;
-				menu[MAUTOFIX].ob_state &= ~CHECKED;
-			} else {
-				menu[OAUTOFIX].ob_state |= CHECKED;
-				menu[MAUTOFIX].ob_state |= CHECKED;
-			}
-			break;
-		case OIGNORE:
-			if (menu[OIGNORE].ob_state & CHECKED) {
-				menu[OIGNORE].ob_state &= ~CHECKED;
-				menu[MIGNORE].ob_state &= ~CHECKED;
-			} else {
-				menu[OIGNORE].ob_state |= CHECKED;
-				menu[MIGNORE].ob_state |= CHECKED;
-			}
-			break;
-		case OSAVLOST:
-			if (menu[OSAVLOST].ob_state & CHECKED) {
-				menu[OSAVLOST].ob_state &= ~CHECKED;
-				menu[MSAVLOST].ob_state &= ~CHECKED;
-			} else {
-				menu[OSAVLOST].ob_state |= CHECKED;
-				menu[MSAVLOST].ob_state |= CHECKED;
-			}
-			break;
-		case OVISUAL:
-			if (menu[OVISUAL].ob_state & CHECKED) {
-				menu[OVISUAL].ob_state &= ~CHECKED;
-				menu[MVISUAL].ob_state &= ~CHECKED;
-			} else {
-				menu[OVISUAL].ob_state |= CHECKED;
-				menu[MVISUAL].ob_state |= CHECKED;
-			}
-			break;
-		case DOOPT:
-			set_opt();
-			if (opt.warn)
-				if (xform_alert(2,OP_RECOVER_ALERT) == 2)
-					break;
-			if (opt.novice)
-				if (xform_alert(2,OP_WARN_ALERT) == 2)
-					break;
-			if (opt.optfull)
-				do_opt();
-			else do_opt_compress(1);							//MAGNUM
-			break;
-		case DOOPTM:		/* multiple optimisations */
-			set_opt();
-			do_multi(OPTM);
-			break;
-		}
-		break;
-	case UNDELBAR:
-		switch(item) {
-		case UDATEUS:
-			menu[UDATEUS].ob_state |= CHECKED;
-			menu[UDATEUK].ob_state &= ~CHECKED;
-			if (opt.datemode != US) {
-				opt.datemode = US;
-				if (status.action == UNDELETE) {
-					load_ulines(-1);
-					redraw_object(undel,UDROP);
-				}
-			}
-			break;
-		case UDATEUK:
-			menu[UDATEUK].ob_state |= CHECKED;
-			menu[UDATEUS].ob_state &= ~CHECKED;
-			if (opt.datemode != UK) {
-				opt.datemode = UK;
-				if (status.action == UNDELETE) {
-					load_ulines(-1);
-					redraw_object(undel,UDROP);
-				}
-			}
-			break;
-		case UCONFIG:
-			config_mirror();
-			break;
-		case DOUNDEL:
-			init_undel();
-			break;
-		case USAVE:
-			save_disk_info();
-			break;
-		case USSCSI:
-			save_scsi_info();
-			break;
-		case URESTORE:
-			restore_disk_info(0);				//MAGNUM
-			break;
-		case URSCSI:
-			restore_scsi_info();
-			break;
-		}
-		break;
-	case MEDICBAR:
-		switch(item) {
-		case MPART:
-			do_part();
-			break;
-		case CCRC:
-			do_valid(MAKEVAL,(CRC<<4)|opt.noheader);
-			break;
-		case CCSUM:
-			do_valid(MAKEVAL,(CHECKSUM<<4)|opt.noheader);
-			break;
-		case VALIDATE:
-			do_valid(CHECKVAL,0);
-			break;
-		case VALIDM:			/* multiple validations */
-			do_multi(VALM);
-			break;
-		case TDISK:
-			set_opt();
-			do_tdisk(0);				//MAGNUM
-			force_update(-1);
-			break;
-		case TDISKM:			/* multiple tests */
-			set_opt();
-			do_multi(TESTM);
-			break;
-		case IGNOREPH:
-			menu[IGNOREPH].ob_state ^= CHECKED;
-			opt.noheader = (menu[IGNOREPH].ob_state&CHECKED) ? 1 : 0;
-			break;
-		case MAPBAD:
-			set_opt();
-			if (bad_prefs())
+		if (opt.novice)
+			if (xform_alert(2,OP_WARN_ALERT) == 2)
 				break;
-			do_bad(opt.autofix);
+		if (opt.optfull)
+			do_opt();
+		else do_opt_compress(1);							//MAGNUM
+		break;
+	case DOOPTM:		/* multiple optimisations */
+		set_opt();
+		do_multi(OPTM);
+		break;
+	case UDATEUS:
+		menu[UDATEUS].ob_state |= CHECKED;
+		menu[UDATEUK].ob_state &= ~CHECKED;
+		if (opt.datemode != US) {
+			opt.datemode = US;
+			if (status.action == UNDELETE) {
+				load_ulines(-1);
+				redraw_object(undel,UDROP);
+			}
+		}
+		break;
+	case UDATEUK:
+		menu[UDATEUK].ob_state |= CHECKED;
+		menu[UDATEUS].ob_state &= ~CHECKED;
+		if (opt.datemode != UK) {
+			opt.datemode = UK;
+			if (status.action == UNDELETE) {
+				load_ulines(-1);
+				redraw_object(undel,UDROP);
+			}
+		}
+		break;
+	case UCONFIG:
+		config_mirror();
+		break;
+	case DOUNDEL:
+		init_undel();
+		break;
+	case USAVE:
+		save_disk_info();
+		break;
+	case USSCSI:
+		save_scsi_info();
+		break;
+	case URESTORE:
+		restore_disk_info(0);				//MAGNUM
+		break;
+	case URSCSI:
+		restore_scsi_info();
+		break;
+	case MPART:
+		do_part();
+		break;
+	case CCRC:
+		do_valid(MAKEVAL,(CRC<<4)|opt.noheader);
+		break;
+	case CCSUM:
+		do_valid(MAKEVAL,(CHECKSUM<<4)|opt.noheader);
+		break;
+	case VALIDATE:
+		do_valid(CHECKVAL,0);
+		break;
+	case VALIDM:			/* multiple validations */
+		do_multi(VALM);
+		break;
+	case TDISK:
+		set_opt();
+		do_tdisk(0);				//MAGNUM
+		force_update(-1);
+		break;
+	case TDISKM:			/* multiple tests */
+		set_opt();
+		do_multi(TESTM);
+		break;
+	case IGNOREPH:
+		menu[IGNOREPH].ob_state ^= CHECKED;
+		opt.noheader = (menu[IGNOREPH].ob_state&CHECKED) ? 1 : 0;
+		break;
+	case MAPBAD:
+		set_opt();
+		if (bad_prefs())
 			break;
-		case MAPBADM:			/* multiple mark bad */
-			set_opt();
-			if (bad_prefs())
+		do_bad(opt.autofix);
+		break;
+	case MAPBADM:			/* multiple mark bad */
+		set_opt();
+		if (bad_prefs())
+			break;
+		do_multi(MBADM);
+		break;
+	case MAUTOFIX:
+		if (menu[MAUTOFIX].ob_state & CHECKED) {
+			menu[OAUTOFIX].ob_state &= ~CHECKED;
+			menu[MAUTOFIX].ob_state &= ~CHECKED;
+		} else {
+			menu[OAUTOFIX].ob_state |= CHECKED;
+			menu[MAUTOFIX].ob_state |= CHECKED;
+		}
+		break;
+	case MIGNORE:
+		if (menu[MIGNORE].ob_state & CHECKED) {
+			menu[OIGNORE].ob_state &= ~CHECKED;
+			menu[MIGNORE].ob_state &= ~CHECKED;
+		} else {
+			menu[OIGNORE].ob_state |= CHECKED;
+			menu[MIGNORE].ob_state |= CHECKED;
+		}
+		break;
+	case MSAVLOST:
+		if (menu[MSAVLOST].ob_state & CHECKED) {
+			menu[OSAVLOST].ob_state &= ~CHECKED;
+			menu[MSAVLOST].ob_state &= ~CHECKED;
+		} else {
+			menu[OSAVLOST].ob_state |= CHECKED;
+			menu[MSAVLOST].ob_state |= CHECKED;
+		}
+		break;
+	case MVISUAL:
+		if (menu[MVISUAL].ob_state & CHECKED) {
+			menu[OVISUAL].ob_state &= ~CHECKED;
+			menu[MVISUAL].ob_state &= ~CHECKED;
+		} else {
+			menu[OVISUAL].ob_state |= CHECKED;
+			menu[MVISUAL].ob_state |= CHECKED;
+		}
+		break;
+	case FMEDIAC:
+		_mediach(dev);
+		force_update(dev);
+		break;
+	case COPYIMG:
+		do_copyimage();
+		break;
+	case COPYDFRG:
+		do_copydefrag();
+		break;
+	case UVIEW:
+		view_file(NULL,1);									//MAGNUM
+		break;
+	case UPRINT:
+		print_file();
+		break;
+	case UBROWSE:
+		browse();
+		break;
+	case EZERO:
+		if (menu[ZERO].ob_state & DISABLED) {
+			menu[ZERO].ob_state &= ~DISABLED;
+			menu[WIPE].ob_state &= ~DISABLED;
+			menu[UNZERO].ob_state &= ~DISABLED;
+			strcpy(menu[EZERO].ob_spec,text[ZERO_DISABLE].ob_spec);
+			opt.disablezero = FALSE;
+		} else {
+			menu[ZERO].ob_state |= DISABLED;
+			menu[WIPE].ob_state |= DISABLED;
+			menu[UNZERO].ob_state |= DISABLED;
+			strcpy(menu[EZERO].ob_spec,text[ZERO_ENABLE].ob_spec);
+			opt.disablezero = TRUE;
+		}
+		break;
+	case ZERO:
+		if (opt.warn || opt.novice)
+			if (xform_alert(2,ZR_WARN_ALERT,'A'+dev) == 2)
 				break;
-			do_multi(MBADM);
-			break;
-		case MAUTOFIX:
-			if (menu[MAUTOFIX].ob_state & CHECKED) {
-				menu[OAUTOFIX].ob_state &= ~CHECKED;
-				menu[MAUTOFIX].ob_state &= ~CHECKED;
-			} else {
-				menu[OAUTOFIX].ob_state |= CHECKED;
-				menu[MAUTOFIX].ob_state |= CHECKED;
-			}
-			break;
-		case MIGNORE:
-			if (menu[MIGNORE].ob_state & CHECKED) {
-				menu[OIGNORE].ob_state &= ~CHECKED;
-				menu[MIGNORE].ob_state &= ~CHECKED;
-			} else {
-				menu[OIGNORE].ob_state |= CHECKED;
-				menu[MIGNORE].ob_state |= CHECKED;
-			}
-			break;
-		case MSAVLOST:
-			if (menu[MSAVLOST].ob_state & CHECKED) {
-				menu[OSAVLOST].ob_state &= ~CHECKED;
-				menu[MSAVLOST].ob_state &= ~CHECKED;
-			} else {
-				menu[OSAVLOST].ob_state |= CHECKED;
-				menu[MSAVLOST].ob_state |= CHECKED;
-			}
-			break;
-		case MVISUAL:
-			if (menu[MVISUAL].ob_state & CHECKED) {
-				menu[OVISUAL].ob_state &= ~CHECKED;
-				menu[MVISUAL].ob_state &= ~CHECKED;
-			} else {
-				menu[OVISUAL].ob_state |= CHECKED;
-				menu[MVISUAL].ob_state |= CHECKED;
-			}
-			break;
-		}
+		do_zero();
 		break;
-	case UTILBAR:
-		switch(item) {
-		case FMEDIAC:
-			_mediach(dev);
-			force_update(dev);
-			break;
-		case COPYIMG:
-			do_copyimage();
-			break;
-		case COPYDFRG:
-			do_copydefrag();
-			break;
-		case UVIEW:
-			view_file(NULL,1);									//MAGNUM
-			break;
-		case UPRINT:
-			print_file();
-			break;
-		case UBROWSE:
-			browse();
-			break;
-		case EZERO:
-			if (menu[ZERO].ob_state & DISABLED) {
-				menu[ZERO].ob_state &= ~DISABLED;
-				menu[WIPE].ob_state &= ~DISABLED;
-				menu[UNZERO].ob_state &= ~DISABLED;
-				strcpy(menu[EZERO].ob_spec,text[ZERO_DISABLE].ob_spec);
-				opt.disablezero = FALSE;
-			} else {
-				menu[ZERO].ob_state |= DISABLED;
-				menu[WIPE].ob_state |= DISABLED;
-				menu[UNZERO].ob_state |= DISABLED;
-				strcpy(menu[EZERO].ob_spec,text[ZERO_ENABLE].ob_spec);
-				opt.disablezero = TRUE;
-			}
-			break;
-		case ZERO:
-			if (opt.warn || opt.novice)
-				if (xform_alert(2,ZR_WARN_ALERT,'A'+dev) == 2)
-					break;
-			do_zero();
-			break;
-		case UNZERO:
-			do_unzero();
-			break;
-		case WIPE:
-			if (opt.warn || opt.novice)
-				if (xform_alert(2,WP_WARN_ALERT,'A'+dev,'A'+dev) == 2)
-					break;
-			do_wipe();
-			break;
-		}
+	case UNZERO:
+		do_unzero();
 		break;
-	case HELPBAR:
-		switch(item) {
-		case HFILE:
-			sprintf(path,"%s%s",app_path,FILE_HELP);
-			view_file(path,1);									//MAGNUM
-			break;
-		case HOPT:
-			sprintf(path,"%s%s",app_path,OPTIMIZE_HELP);
-			view_file(path,1);									//MAGNUM
-			break;
-		case UNDELHLP:
-			sprintf(path,"%s%s",app_path,UNDELETE_HELP);
-			view_file(path,1);									//MAGNUM
-			break;
-		case HMEDIC:
-			sprintf(path,"%s%s",app_path,MEDIC_HELP);
-			view_file(path,1);									//MAGNUM
-			break;
-		case HUTIL:
-			sprintf(path,"%s%s",app_path,UTILITY_HELP);
-			view_file(path,1);									//MAGNUM
-			break;
-		}
+	case WIPE:
+		if (opt.warn || opt.novice)
+			if (xform_alert(2,WP_WARN_ALERT,'A'+dev,'A'+dev) == 2)
+				break;
+		do_wipe();
+		break;
+	case HFILE:
+		sprintf(path,"%s%s",app_path,FILE_HELP);
+		view_file(path,1);									//MAGNUM
+		break;
+	case HOPT:
+		sprintf(path,"%s%s",app_path,OPTIMIZE_HELP);
+		view_file(path,1);									//MAGNUM
+		break;
+	case UNDELHLP:
+		sprintf(path,"%s%s",app_path,UNDELETE_HELP);
+		view_file(path,1);									//MAGNUM
+		break;
+	case HMEDIC:
+		sprintf(path,"%s%s",app_path,MEDIC_HELP);
+		view_file(path,1);									//MAGNUM
+		break;
+	case HUTIL:
+		sprintf(path,"%s%s",app_path,UTILITY_HELP);
+		view_file(path,1);									//MAGNUM
 		break;
 	}
 	menu_tnormal(menu,title,TRUE);

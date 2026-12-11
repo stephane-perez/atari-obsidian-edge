@@ -10,6 +10,11 @@
  *	Modified for Obsidian Edge (November 2026): demo version removed
  *
  *	Modified for Obsidian Edge (November 2026): compiler warnings fixed
+ *
+ *	Modified for Obsidian Edge (November 2026): DOS (MBR) and GPT disks refused
+ *
+ *	Modified for Obsidian Edge (November 2026): FAT32 (F32) partitions protected
+ *	Modified for Obsidian Edge (December 2026): disks with a partition too large for the editor refused
  */
 
 //NOTE: at the moment, a Load of SCSI info overwrites the original data in orgbuf,
@@ -185,6 +190,7 @@ PRIVATE int isgarbage(PART *pinfo);
 PRIVATE int isxgm(PART *p);
 PRIVATE int iszero(PART *p);
 PRIVATE int is_valid_ptype(char *type);
+PRIVATE int has_big_part(char *buf,long size);
 PRIVATE void load_and_edit_root(short id,short lun);
 PRIVATE void load_and_update(int num);
 PRIVATE void load_newbuf(void);
@@ -209,6 +215,130 @@ PRIVATE int write_scsi_info(short id,short lun);
 
 
 
+/*
+ *	DOS (MBR) and GPT partition tables
+ *
+ *	The partitioning functions only know the Atari (AHDI/ICD) root sector.
+ *	In a DOS master boot record, the partition table (0x1BE..0x1FD, then the
+ *	signature 0x55 0xAA) overlaps the AHDI entries (0x1C6..0x1F5); a GPT disk
+ *	has a protective MBR (type 0xEE) in sector 0.  Writing an Atari root
+ *	sector there would destroy the disk's partition table, so such disks are
+ *	refused.  Hybrid root sectors (Atari and DOS tables together) are refused
+ *	too: the Atari root sector written by Obsidian Edge would lose the DOS one.
+ *
+ *	is_foreign_root_sector() returns the number of DOS partition entries
+ *	(0 if the sector is not a DOS master boot record)
+ */
+PUBLIC int is_foreign_root_sector(unsigned char *buf)
+{
+unsigned char *e;
+int i, n = 0;
+
+	if ((buf[510] != 0x55) || (buf[511] != 0xaa))
+		return 0;
+	for (i = 0, e = buf+0x1be; i < 4; i++, e += 16) {
+		if (e[4] == 0)					/* unused entry */
+			continue;
+		if (e[0] & 0x7f)				/* status must be 0x00 or 0x80 */
+			return 0;
+		n++;
+	}
+
+	return n;
+}
+
+/*
+ *	read physical sector 0 of the device: if it is a DOS (MBR) or GPT disk,
+ *	tell the user and return TRUE
+ */
+PUBLIC int refuse_foreign_disk(short id,short lun)
+{
+unsigned char *buf;
+int foreign;
+
+	if ((buf=malloc(PHYSICAL_SECSIZE)) == NULL) {
+		error(PHYSICAL_SECSIZE,MEMALLOC,"");
+		return TRUE;
+	}
+	if (phys_read(id,lun,1,0L,(char *)buf)) {
+		free(buf);
+		return FALSE;					/* the caller reports read errors */
+	}
+	foreign = is_foreign_root_sector(buf);
+	free(buf);
+	if (foreign)
+		xform_alert(1,FOREIGN_DISK_ALERT);
+
+	return foreign ? TRUE : FALSE;
+}
+
+/*
+ *	FAT32 partitions (id F32, e.g. made by HDDRIVER) are not supported, but
+ *	they appear in the partition editor like the others.  They must stay
+ *	exactly where they are: is_kept_f32() checks, before physical sector 0
+ *	is written, that every F32 entry of the Atari area of the disk's current
+ *	root sector is still in the new partition table, with the same start and
+ *	size.  (F32 partitions inside an XGM chain are not checked.)
+ *
+ *	returns TRUE if they are all kept (or if the sector cannot be read: the
+ *	write will then fail and be reported)
+ */
+PRIVATE int is_kept_f32(short id,short lun)
+{
+char *buf;
+PART *old, *p;
+int i, j, kept = TRUE;
+
+	if ((buf=malloc(PHYSICAL_SECSIZE)) == NULL) {
+		error(PHYSICAL_SECSIZE,MEMALLOC,"");
+		return FALSE;
+	}
+	if (phys_read(id,lun,1,0L,buf)) {
+		free(buf);
+		return TRUE;
+	}
+	for (i = 0; kept && (i < MAX_PARTS_ATARI); i++) {
+		old = part(buf,i);
+		if (strncmp(old->type,"F32",3) != 0)
+			continue;
+		kept = FALSE;
+		for (j = 0, p = &scsi.part[0]; j < npart; j++, p++)
+			if ((strncmp(p->type,"F32",3) == 0) && (p->firstsector == old->firstsector)
+			 && (p->size == old->size))
+				kept = TRUE;
+	}
+	free(buf);
+
+	return kept;
+}
+
+/*
+ *	the editor only handles partitions of up to MAX_PARTSIZE sectors: a
+ *	larger one (FAT32, ext2, or an XGM entry covering them, as made by
+ *	HDDRIVER on big disks) is taken for garbage, and the partitions after
+ *	it disappear from the table, which installing would then write back.
+ *	has_big_part() looks at the 4 entries of each root sector read by
+ *	load_root_sectors(), and returns TRUE if one of them is too large.
+ */
+PRIVATE int has_big_part(char *buf,long size)
+{
+long offset;
+PART *p;
+int i;
+
+	for (offset = 0L; offset < size; offset += PHYSICAL_SECSIZE) {
+		for (i = 0; i < MAX_PARTS_ATARI; i++) {
+			p = part(buf+offset,i);
+			if (!(p->exists & 0x01) || !is_valid_ptype(p->type))
+				continue;
+			if ((unsigned long)p->size > (unsigned long)MAX_PARTSIZE)
+				return TRUE;
+		}
+	}
+
+	return FALSE;
+}
+
 /*********************************************************/
 PUBLIC void do_part(void)
 {
@@ -225,12 +355,16 @@ PRIVATE void load_and_edit_root(short id,short lun)
 char *rootbuf;
 long size;
 
+	if (refuse_foreign_disk(id,lun))
+		return;
 	if ((rootbuf=calloc(1,ROOTSEC_BUFSIZE)) == NULL) {
 		error(ROOTSEC_BUFSIZE,MEMALLOC,"");
 		return;
 	}
 	size = load_root_sectors(id,lun,rootbuf);
-	if (size > 0L)
+	if ((size > 0L) && has_big_part(rootbuf,size))
+		xform_alert(1,PT_BIGPART_ALERT);
+	else if (size > 0L)
 		do_scsi_edit(id,lun,rootbuf,size);
 	else xform_alert(1,PT_ROOTSEC_ALERT);
 
@@ -1926,6 +2060,13 @@ int i, n, error;
 long max_partsize_gem, max_partsize_bgm;
 PART *part;
 
+	if (refuse_foreign_disk(id,lun))	/* never overwrite a DOS (MBR) or GPT table */
+		return -1;
+	if (!is_kept_f32(id,lun)) {			/* FAT32 partitions must not move */
+		xform_alert(1,F32_KEEP_ALERT);
+		return -1;
+	}
+
 	load_newbuf();		/* populates scsi.newbuf */
 
 	/*
@@ -2002,6 +2143,15 @@ int nps, nwrite, num2write, nout;
 unsigned short logsecs;
 char *buf, *buf2;
 MYBPB mybpb, dummybpb;
+
+	/*
+	 *	only GEM and BGM partitions are rebuilt: the others (FAT32, Spectre,
+	 *	OS-9...) would get a GEM boot sector and FATs
+	 */
+	if ((strncmp(part->type,GEM,3) != 0) && (strncmp(part->type,BGM,3) != 0)) {
+		xform_alert(1,F32_REBUILD_ALERT,(int)(part-&scsi.part[0])+1);
+		return 0;
+	}
 
 	nbytes = part->size * PHYSICAL_SECSIZE;
 

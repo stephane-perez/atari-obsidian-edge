@@ -11,6 +11,8 @@
  *	Modified for Obsidian Edge (November 2026): hexadecimal digits in vsscanf() fixed, compiler warnings fixed
  *
  *	Modified for Obsidian Edge (December 2026): buffered reading and writing
+ *
+ *	Modified for Obsidian Edge (December 2026): include paths of the src/ layout
  */
 
 /*
@@ -142,7 +144,7 @@
 	#define vsscanf section_vsscanf		/* MiNTLib has its own vsscanf() */
 #endif
 
-#include "../edgedefs.h"			/* these two are just for trmalloc() stuff ... */
+#include "../edge/edgedefs.h"			/* these two are just for trmalloc() stuff ... */
 #include "bufread.h"
 #define MODULE_NUMBER	17
 

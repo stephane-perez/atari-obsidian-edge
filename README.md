@@ -68,9 +68,21 @@ to 3.06 supports FAT16 partitions up to 512 MiB.
 ## Building
 
 The programs are cross-compiled on Linux with GCC (`m68k-atari-mint` toolchain,
-MiNTLib and GEMlib). The original Lattice C project files (`*.PRJ`) are kept
-for reference; the GCC build uses a small compatibility layer described in
-[`port/README.md`](port/README.md).
+MiNTLib and GEMlib). The GCC build uses a small compatibility layer for the
+Lattice C sources, described in [`src/port/README.md`](src/port/README.md).
+
+Repository layout:
+
+| Folder | Content |
+|---|---|
+| `src/edge/` | Obsidian Edge (`EDGE.PRG`): C sources and headers |
+| `src/dmirror/` | Obsidian Mirror (`DMIRROR.PRG`), which also uses a few files of `src/edge/` |
+| `src/lib/` | SCSIDRV and hard disk driver calls |
+| `src/port/` | Lattice C compatibility layer, GCC assembler routines, libcmini additions |
+| `resource/` | `EDGE.RSC` (GEM resource) and `EDGE.HRD` (its object names, Interface) |
+| `HELP/`, `DOC/` | help files and documents shipped with the programs |
+| `original/` | Lattice assembler sources, kept for reference (not built) |
+| `tools/`, `scripts/` | build checks, Hatari smoke test, resource editor; toolchain set-up |
 
 Install the toolchain (Ubuntu/Debian), from Vincent Rivière's PPA:
 
@@ -112,7 +124,7 @@ by the About box and by Obsidian Mirror, and `README.TXT` name it:
 
 libcmini is built for the 68000, 68020-60 and ColdFire (`scripts/get-libcmini.sh`);
 the 68030 and 68060 programs use the 68020-60 libraries. The ColdFire build
-replaces the assembler routines it cannot run by C versions (`port/cfport.c`).
+replaces the assembler routines it cannot run by C versions (`src/port/cfport.c`).
 
 ### Testing in Hatari
 
@@ -121,7 +133,7 @@ in Hatari (ST, 4 MB, monochrome), it starts `EDGE.PRG` and checks that it
 loads its resource file and gets through its start-up. Then, on an STE in
 medium resolution (colour icons), it drops down a menu and checks that the
 menu appears and that nothing crashed (this catches stack overflows in the
-code the AES calls, see `port/callstack.S`), and opens a help file from the
+code the AES calls, see `src/port/callstack.S`), and opens a help file from the
 Help menu (layout of the distribution). With a TOS 1.62 image,
 add `SMOKE_MACHINE=ste`. Screenshots
 and logs are kept in `build/smoke/`. It needs `hatari`, `xvfb` and

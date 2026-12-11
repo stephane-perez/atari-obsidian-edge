@@ -11,6 +11,13 @@ User-visible changes are also summarised, in plain ASCII for the Atari, in
 
 ## [Unreleased]
 
+### Changed
+- Repository layout: sources in `src/edge/`, `src/dmirror/`, `src/lib/` and
+  `src/port/`, `EDGE.RSC` and `EDGE.HRD` in `resource/`, the Lattice
+  assembler sources (`edgeasm.s`, `compmem.s`, not built) in `original/`.
+  The programs are the same (only the line numbers in the error codes
+  moved, by the GPL notice lines). `DMIRROR.PRJ` (Lattice project) removed.
+
 ### Added
 - `make zip-all`: one zip with the 68000, 68030 and 68060 programs side by
   side in `OBSIDIAN` (`EDGE_030.PRG`, `DMIRR030.PRG`, `EDGE_060.PRG`,

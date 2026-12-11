@@ -18,6 +18,8 @@
  *	Modified for Obsidian Edge (December 2026): Alt shortcuts of the buttons follow the keyboard layout
  *
  *	Modified for Obsidian Edge (December 2026): Undelete search mask accepts * and ?, on any keyboard
+ *
+ *	Modified for Obsidian Edge (December 2026): include paths of the src/ layout
  */
 
 /*
@@ -61,7 +63,7 @@
 #include "map.h"
 #include "keycodes.h"
 #include "proto.h"
-#include "lib/driver.h"
+#include "../lib/driver.h"
 
 #define MODULE_NUMBER	6		/* used by LOCATION macro */
 

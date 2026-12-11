@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Small editor for GEM resource files (.RSC), used when no Atari resource editor is at hand.
 
-  tools/rsc_patch.py EDGE.RSC --info
-  tools/rsc_patch.py EDGE.RSC --free N 'text'          replace free string N (alert or string)
-  tools/rsc_patch.py EDGE.RSC --object TREE OBJ 'text' replace the text of a G_STRING/G_BUTTON/
+  tools/rsc_patch.py resource/EDGE.RSC --info
+  tools/rsc_patch.py resource/EDGE.RSC --free N 'text'          replace free string N (alert or string)
+  tools/rsc_patch.py resource/EDGE.RSC --object TREE OBJ 'text' replace the text of a G_STRING/G_BUTTON/
                                                       G_TITLE object, or the te_ptext of a
                                                       G_TEXT/G_BOXTEXT/G_FTEXT/G_FBOXTEXT one
                                                       (the object is widened if needed)
-  tools/rsc_patch.py EDGE.RSC --add-free 'text'        add a free string (index printed)
+  tools/rsc_patch.py resource/EDGE.RSC --add-free 'text'        add a free string (index printed)
 
 Several operations may be given; they are applied in order and the file is
 rewritten once.  Strings are encoded in latin-1 (use the Atari character set

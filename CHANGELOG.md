@@ -9,7 +9,7 @@ the `VERSION` file.
 User-visible changes are also summarised, in plain ASCII for the Atari, in
 [`DOC/CHANGES.TXT`](DOC/CHANGES.TXT).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-11
 
 ### Added
 - Releases: pushing a tag `v<version>` (equal to `VERSION`) makes the CI

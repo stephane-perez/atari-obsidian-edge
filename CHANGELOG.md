@@ -11,6 +11,14 @@ User-visible changes are also summarised, in plain ASCII for the Atari, in
 
 ## [Unreleased]
 
+### Added
+- Releases: pushing a tag `v<version>` (equal to `VERSION`) makes the CI
+  publish a GitHub release with `obsidian-edge-<version>-all.zip`, which now
+  holds the programs of the four processors: `EDGE.PRG`/`DMIRROR.PRG`
+  (68000), `EDGE_030.PRG`/`DMIR_030.PRG`, `EDGE_060.PRG`/`DMIR_060.PRG`,
+  `EDGE_CF.PRG`/`DMIR_CF.PRG` (ColdFire). The Mirror programs were named
+  `DMIRR030.PRG`/`DMIRR060.PRG` in the first `make zip-all`.
+
 ### Changed
 - Repository layout: sources in `src/edge/`, `src/dmirror/`, `src/lib/` and
   `src/port/`, `EDGE.RSC` and `EDGE.HRD` in `resource/`, the Lattice

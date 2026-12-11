@@ -16,7 +16,7 @@ what that needs, so that the original sources stay almost unchanged.
 | `include/misc.h`, `include/extendos.h` | `<misc.h>`/`<extendos.h>` as found by the Lattice include path |
 | `lattice.c` | implementation of the functions above |
 | `mediach.S` | `_mediach()`: forces GEMDOS to see a media change (hooks `hdv_bpb`, `hdv_rw`, `hdv_mediach`) |
-| `edgeasm.S`, `compmem.S` | GNU as versions of `edgeasm.s` and `lib/compmem.s` |
+| `edgeasm.S`, `compmem.S` | GNU as versions of `original/edgeasm.s` and `original/compmem.s` |
 | `callstack.S` | `oe_call_on_stack()`: runs `xdraw_cicon()` (colour icons, called by the AES) on a private 8 KB stack |
 | `xmode.c` | `_XMODE` for DMIRROR.PRG (3 when run from the AUTO folder) |
 | `cmini/` | for the libcmini build (`LIBC=cmini`, the default): headers libcmini lacks (`<osbind.h>`, `<compiler.h>` for GEMlib), our own `stat()` and `struct stat`, `access()`, `mkdir()`, `rindex()` |
@@ -68,5 +68,5 @@ a file).
   program is free software now. `EDGE.PRG` is used straight from the
   distribution folder.
 - The Lattice C project files (`*.PRJ`) and prebuilt libraries (`lib/*.LIB`);
-  the GCC build compiles their sources (`lib/*.c`, `lib/compmem.s` via
-  `compmem.S`).
+  the GCC build compiles their sources (`src/lib/*.c`, `original/compmem.s`
+  via `compmem.S`).

@@ -5,6 +5,13 @@ Obsidian Edge is a fork of Diamond Edge v2.57.  This is a summary of
 the changes compared to Diamond Edge v2.57; for details, see the git
 history: https://github.com/stephane-perez/atari-obsidian-edge
 
+Since v0.1.3
+------------
+  . The programs are named after the processor, one zip for each:
+    EDGE.PRG and DMIRROR.PRG (68000), EDGE_030.PRG and DMIR_030.PRG
+    (68030), EDGE_060.PRG and DMIR_060.PRG (68060), EDGE_CF.PRG and
+    DMIR_CF.PRG (ColdFire)
+
 v0.1.3 (December 2026)
 ----------------------
   . Copy Drive Defrag under FreeMiNT: no more bad folder entries on

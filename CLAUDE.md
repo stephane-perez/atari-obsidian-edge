@@ -2,16 +2,17 @@
 
 Notes for Claude sessions working on this repository. Obsidian Edge is a fork
 of Diamond Edge 2.57 (Atari ST/STE/TT/Falcon disk utility, GPL v2), rebuilt
-with GCC (`m68k-atari-mint`) and libcmini. See `README.md`, `port/README.md`
+with GCC (`m68k-atari-mint`) and libcmini. See `README.md` (layout: `src/edge`, `src/dmirror`, `src/lib`, `src/port`,
+`resource/`), `src/port/README.md`
 (the Lattice C → GCC port layer) and `CHANGELOG.md`.
 
 ## Working with the owner
 
 - Talk to the owner in **French**; code, comments, commits, CHANGELOG in English.
-- **`EDGE.RSC` is edited by the owner** with the Interface resource editor:
+- **`resource/EDGE.RSC` is edited by the owner** with the Interface resource editor:
   list the strings or objects to change (tree / object number / name from
   `edge.h`, or free string index) rather than editing it, unless asked.
-  `EDGE.HRD` holds the names (Interface), `edge.h` the generated indices.
+  `resource/EDGE.HRD` holds the names (Interface), `src/edge/edge.h` the generated indices.
   When asked to edit it: `tools/rsc_patch.py` (replace texts, add free
   strings; keeps the colour icon extension), then add the names to `edge.h`
   and `EDGE.HRD` (record: type byte 2 = alert / 3 = free string, 0, tree or
@@ -26,8 +27,12 @@ with GCC (`m68k-atari-mint`) and libcmini. See `README.md`, `port/README.md`
   test material (ROMs, HDDriver disk images) lives in the private repository
   `stephane-perez/atari-common-tools` (`tos/`, `diskimages/harddisks/`); follow
   its `CLAUDE.md` (never copy its files elsewhere).
-- Versioning: `VERSION` and `version.h` (`PROGRAM_VERSION`), shared by
-  `EDGE.PRG` and `DMIRROR.PRG` (Obsidian Mirror). The owner creates the tags.
+- Versioning: `VERSION` and `src/edge/version.h` (`PROGRAM_VERSION`), shared by
+  `EDGE.PRG` and `DMIRROR.PRG` (Obsidian Mirror). The owner creates the tags: pushing `v<VERSION>` makes the CI publish the
+  GitHub release with the four zips of `make release`. Program names follow the
+  processor (owner's rule): EDGE.PRG/DMIRROR.PRG (68000), EDGE_030/DMIR_030,
+  EDGE_060/DMIR_060, EDGE_CF/DMIR_CF (`PROGRAM_FILE`, `DM_PROGRAM_FILE` set
+  by the Makefile: Edge finds its folder with its own name).
 
 ## Sources
 
@@ -44,7 +49,7 @@ with GCC (`m68k-atari-mint`) and libcmini. See `README.md`, `port/README.md`
   `XHInqDev2` partition id `F32` / DOS 0B,0C,1B,1C, or the boot sector).
 - VFAT long names (`lfn.c`): a run of `$0F` entries followed by the 8.3 entry
   whose checksum matches is one unit; `sort_units()` moves it as a whole.
-- `dmirror/dmirror.c` duplicates much of `medic1.c`/`opt2.c` (fix both).
+- `src/dmirror/dmirror.c` duplicates much of `medic1.c`/`opt2.c` (fix both).
 - Lattice `fopen(..., "ra")` removed CRs; the GCC libraries do not.
 
 ## Processors

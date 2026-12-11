@@ -18,6 +18,8 @@
  *	Modified for Obsidian Edge (November 2026): Obsidian Mirror
  *
  *	Modified for Obsidian Edge (November 2026): DOS (MBR) and GPT disks
+ *
+ *	Modified for Obsidian Edge (December 2026): program names after the processor (EDGE_030.PRG...)
  *	over from the copy protection (INSTALL.PRG, "Unregistered")
  */
 
@@ -46,10 +48,15 @@
 /*
  *	various and sundry filenames
  */
+#ifndef PROGRAM_FILE					/* the Makefile names it after the processor */
 #define PROGRAM_FILE	"EDGE.PRG"
+#endif
 #define RSC_FILE		"EDGE.RSC"
 #define PREFS_FILE		"EDGE.INF"			/* stores preferences for Edge */
+#ifndef DM_PROGRAM_FILE
 #define DM_PROGRAM_FILE	"DMIRROR.PRG"
+#endif
+#define DM_PROGRAM_FILES	"DMIRROR.PRG","DMIR_020.PRG","DMIR_030.PRG","DMIR_060.PRG","DMIR_CF.PRG"
 #define DM_PREFS_FILE	"DMIRROR.INF"		/* stores preferences for Obsidian Mirror */
 #define DM_PATH			"%c:\\AUTO\\"		/* where to find Obsidian Mirror program/prefs */
 

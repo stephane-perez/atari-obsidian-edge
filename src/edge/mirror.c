@@ -12,6 +12,8 @@
  *	Modified for Obsidian Edge (November 2026): compiler warnings fixed
  *
  *	Modified for Obsidian Edge (November 2026): Obsidian Mirror
+ *
+ *	Modified for Obsidian Edge (December 2026): Obsidian Mirror found under the name of any processor
  */
 
 /*
@@ -376,9 +378,18 @@ char savepath[MAX_PATHNAME], temp[MAX_PATHNAME];
 	/*
 	 *	let user know if he's wasted his time :-)
 	 */
-	sprintf(temp,"%s%s",app_path,DM_PROGRAM_FILE);
-	if (access(temp,0) < 0)
+	{	/* Obsidian Mirror of any processor (DMIRROR.PRG, DMIR_030.PRG...) */
+	static const char *names[] = { DM_PROGRAM_FILES };
+	int i, found = 0;
+
+	for (i = 0; !found && (i < (int)(sizeof(names)/sizeof(names[0]))); i++) {
+		sprintf(temp,"%s%s",app_path,names[i]);
+		if (access(temp,0) == 0)
+			found = 1;
+	}
+	if (!found)
 		xform_alert(1,MI_WARN_ALERT,app_path,DM_PROGRAM_FILE);
+	}
 
 	strcpy(app_path,savepath);		/* restore previous path */
 }

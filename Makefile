@@ -10,14 +10,14 @@
 #                     68060, coldfire for the FireBee); the zip is named after it
 #   make dist         folder ready to copy to the Atari: build/dist/OBSIDIAN/
 #   make zip          the same, as build/obsidian-edge-<version>.zip
-#   make zip-all      one zip with the 68000, 68030 and 68060 programs side by
-#                     side (EDGE_030.PRG, DMIRR030.PRG...):
-#                     build/obsidian-edge-<version>-all.zip
+#   make release      the zips of the 68000, 68030, 68060 and ColdFire builds
 #   make smoke-test   install and start EDGE in Hatari: EMUTOS=<path to etos512uk.img>
 #   make clean
 #
-# The original Lattice C project files (*.PRJ) are kept for reference; the
-# GCC build uses the Lattice compatibility layer in port/.
+# Layout: src/edge (EDGE.PRG), src/dmirror (DMIRROR.PRG), src/lib (SCSIDRV,
+# driver calls), src/port (the Lattice C compatibility layer for GCC),
+# resource/ (EDGE.RSC, EDGE.HRD), original/ (Lattice assembler sources, not
+# built: replaced by src/port/*.S).
 
 CROSS   ?= m68k-atari-mint-
 CC      := $(CROSS)gcc
@@ -30,39 +30,48 @@ GENINC  := $(BUILD)/include
 # 68000 (default, runs on every machine), 68020-60 (one program for the
 # 68020 to the 68060), 68030 (TT, Falcon), 68060 (CT60...), coldfire (FireBee).
 # The 68030 and 68060 programs use the 68020-60 libraries; the ColdFire one
-# uses C versions of the assembler routines that it cannot run (port/cfport.c).
+# uses C versions of the assembler routines that it cannot run (src/port/cfport.c).
 CPU ?= 68000
 ifeq ($(CPU),68000)
 CPUFLAGS := -m68000
 LIBDIR_CPU :=
 CPUSUFFIX :=
+PRGSUFFIX :=
 else ifeq ($(CPU),68020-60)
 CPUFLAGS := -m68020-60
 LIBDIR_CPU := m68020-60
 CPUSUFFIX := -020-060
+PRGSUFFIX := _020
 else ifeq ($(CPU),68030)
 CPUFLAGS := -m68030
 LIBDIR_CPU := m68020-60
 CPUSUFFIX := -030
+PRGSUFFIX := _030
 else ifeq ($(CPU),68060)
 CPUFLAGS := -m68060
 LIBDIR_CPU := m68020-60
 CPUSUFFIX := -060
+PRGSUFFIX := _060
 else ifeq ($(CPU),coldfire)
 CPUFLAGS := -mcpu=5475
 LIBDIR_CPU := m5475
 CPUSUFFIX := -coldfire
+PRGSUFFIX := _CF
 else
 $(error CPU must be 68000, 68020-60, 68030, 68060 or coldfire)
 endif
+
+# program names (also known by EDGE.PRG: PROGRAM_FILE, DM_PROGRAM_FILE)
+EDGE_NAME := EDGE$(PRGSUFFIX).PRG
+DMIRROR_NAME := $(if $(PRGSUFFIX),DMIR$(PRGSUFFIX).PRG,DMIRROR.PRG)
 
 # Lattice C options of the original build: -m0 (68000), -cu (unsigned char)
 CFLAGS   ?= -O2 -fomit-frame-pointer
 CFLAGS   += $(CPUFLAGS) -funsigned-char -Wall -Wno-pointer-sign -Wno-format \
             -Wno-char-subscripts -Wno-parentheses -Wno-unused-value \
             -Wno-unused-but-set-variable -Wno-missing-braces
-CPPFLAGS := -I$(GENINC) -Iport/include -include lattice.h -DNDEBUG
-CPPFLAGS += -DCPU_TAG='"$(CPUSUFFIX)"'
+CPPFLAGS := -I$(GENINC) -Isrc/port/include -include lattice.h -DNDEBUG
+CPPFLAGS += -DCPU_TAG='"$(CPUSUFFIX)"' -DPROGRAM_FILE='"$(EDGE_NAME)"' -DDM_PROGRAM_FILE='"$(DMIRROR_NAME)"'
 ASFLAGS  := $(CPUFLAGS)
 
 # --- C library -------------------------------------------------------------
@@ -73,17 +82,17 @@ LIBC     ?= cmini
 LIBCMINI ?= .tools/libcmini
 
 ifeq ($(LIBC),cmini)
-# only the libcmini headers (plus GCC's own and port/), never MiNTLib's
+# only the libcmini headers (plus GCC's own and src/port/), never MiNTLib's
 GCCINC   := $(shell $(CC) -print-file-name=include)
-CPPFLAGS := -nostdinc -I$(GENINC) -Iport/include -Iport/cmini -I$(LIBCMINI)/include \
+CPPFLAGS := -nostdinc -I$(GENINC) -Isrc/port/include -Isrc/port/cmini -I$(LIBCMINI)/include \
             -isystem $(GCCINC) -include lattice.h -include cmini.h -DNDEBUG
-CPPFLAGS += -DCPU_TAG='"$(CPUSUFFIX)"'
+CPPFLAGS += -DCPU_TAG='"$(CPUSUFFIX)"' -DPROGRAM_FILE='"$(EDGE_NAME)"' -DDM_PROGRAM_FILE='"$(DMIRROR_NAME)"'
 STARTUP  := $(LIBCMINI)/lib/crt0.o
 LDFLAGS  := -nostdlib -L$(LIBCMINI)/lib/$(LIBDIR_CPU) -L$(dir $(shell $(CC) -print-file-name=libgem.a))$(LIBDIR_CPU)
 # libiiomini: printf() & co without floating point.  libcmini is named
 # again after libgcc, whose __main() (constructors) needs atexit()
 LDLIBS   := -lgem -liiomini -lcmini -lgcc -lcmini
-LIBC_OBJS := port/cmini/cmini.o
+LIBC_OBJS := src/port/cmini/cmini.o
 ifeq ($(wildcard $(LIBCMINI)/lib/libcmini.a)$(filter clean,$(MAKECMDGOALS)),)
 $(error libcmini not found in $(LIBCMINI): run scripts/get-libcmini.sh, or build with LIBC=mintlib)
 endif
@@ -100,22 +109,23 @@ endif
 # malloc from TT-RAM (Lattice .L [TTMALLOC TTLOAD])
 PRGFLAGS := --mfastload --mfastram --mfastalloc
 
-PORT_OBJS := port/lattice.o port/bufread.o port/mediach.o $(LIBC_OBJS)
+PORT_OBJS := $(addprefix src/port/,lattice.o bufread.o mediach.o) $(LIBC_OBJS)
 
-EDGE_SRCS := main.c copyd.c disk.c dmap.c fatutil.c fileio.c info.c lfn.c medic1.c mirror.c \
-             misc.c opt2.c part1.c rsc.c section.c undel.c valid.c \
-             viewfile.c xrsrc.c lib/driver.c
+EDGE_SRCS := $(addprefix src/edge/,main.c copyd.c disk.c dmap.c fatutil.c fileio.c info.c \
+             lfn.c medic1.c mirror.c misc.c opt2.c part1.c rsc.c section.c undel.c \
+             valid.c viewfile.c xrsrc.c) src/lib/driver.c
 ifeq ($(CPU),coldfire)
-MEM_OBJS := port/cfport.o
-DMIRROR_MEM_OBJS := port/cfport.o
+MEM_OBJS := src/port/cfport.o
+DMIRROR_MEM_OBJS := src/port/cfport.o
 else
-MEM_OBJS := port/edgeasm.o port/compmem.o
-DMIRROR_MEM_OBJS := port/compmem.o
+MEM_OBJS := src/port/edgeasm.o src/port/compmem.o
+DMIRROR_MEM_OBJS := src/port/compmem.o
 endif
-EDGE_OBJS := $(EDGE_SRCS:.c=.o) lib/scsidrv.o $(MEM_OBJS) port/callstack.o port/xhdi.o \
+EDGE_OBJS := $(EDGE_SRCS:.c=.o) src/lib/scsidrv.o $(MEM_OBJS) src/port/callstack.o src/port/xhdi.o \
              $(PORT_OBJS)
 
-DMIRROR_OBJS := dmirror/dmirror.o dmirror/section.o dmirror/xmode.o lfn.o fatutil.o \
+DMIRROR_OBJS := src/dmirror/dmirror.o src/dmirror/section.o src/dmirror/xmode.o \
+                src/edge/lfn.o src/edge/fatutil.o \
                 $(DMIRROR_MEM_OBJS) $(PORT_OBJS)
 
 PROGRAMS := $(BUILD)/EDGE.PRG $(BUILD)/DMIRROR.PRG
@@ -123,7 +133,7 @@ PROGRAMS := $(BUILD)/EDGE.PRG $(BUILD)/DMIRROR.PRG
 # version of the fork (shown by EDGE.PRG: version.h)
 VERSION := $(shell cat VERSION)
 
-.PHONY: all dist zip zip-all smoke-test clean
+.PHONY: all dist zip release smoke-test clean
 .SUFFIXES:
 
 all: $(PROGRAMS)
@@ -169,11 +179,11 @@ $(OBJDIR)/%.o: %.S
 	@mkdir -p $(@D)
 	$(CC) $(ASFLAGS) -c $< -o $@
 
-# the SCSIDRV routines take 16-bit parameters: see port/include/scsidefs.h
-$(OBJDIR)/lib/scsidrv.o: CFLAGS += -mshort
+# the SCSIDRV routines take 16-bit parameters: see src/port/include/scsidefs.h
+$(OBJDIR)/src/lib/scsidrv.o: CFLAGS += -mshort
 
-# DMIRROR: Lattice's AUTO-folder startup code set _XMODE (port/xmode.c)
-$(OBJDIR)/dmirror/xmode.o: port/xmode.c $(GENINC)/mt_gem.h
+# DMIRROR: Lattice's AUTO-folder startup code set _XMODE (src/port/xmode.c)
+$(OBJDIR)/src/dmirror/xmode.o: src/port/xmode.c $(GENINC)/mt_gem.h
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
 
@@ -192,45 +202,39 @@ $(BUILD)/DMIRROR.PRG: $(call obj,$(DMIRROR_OBJS)) $(LIBC_STAMP)
 -include $(shell find $(OBJDIR) -name '*.d' 2>/dev/null)
 
 # --- distribution --------------------------------------------------------
-# same layout as the original v2.57 release: everything in one folder
+# same layout as the original v2.57 release: everything in one folder.
+# The programs are named after the processor: EDGE.PRG and DMIRROR.PRG
+# (68000), EDGE_030.PRG and DMIR_030.PRG (68030), EDGE_060.PRG and
+# DMIR_060.PRG (68060), EDGE_CF.PRG and DMIR_CF.PRG (ColdFire); _020 for
+# the 68020-60 build.
 DIST := $(BUILD)/dist/OBSIDIAN
 HELP_FILES := $(wildcard HELP/*.HLP)
 
 dist: $(PROGRAMS)
 	rm -rf $(BUILD)/dist
 	mkdir -p $(DIST)/HELP
-	cp $(PROGRAMS) EDGE.RSC $(DIST)/
+	cp $(BUILD)/EDGE.PRG $(DIST)/$(EDGE_NAME)
+	cp $(BUILD)/DMIRROR.PRG $(DIST)/$(DMIRROR_NAME)
+	cp resource/EDGE.RSC $(DIST)/
 	cp $(HELP_FILES) $(DIST)/HELP
 	cp DOC/LICENSE.TXT $(DIST)/LICENSE.TXT
-	sed -e 's/@VERSION@/$(VERSION)/' -e 's/@CPU@/$(CPU)/' -e 's/$$/\r/' port/README.TXT > $(DIST)/README.TXT
+	sed -e 's/@VERSION@/$(VERSION)/' -e 's/@CPU@/$(CPU)/' -e 's/@EDGE@/$(EDGE_NAME)/g' \
+	    -e 's/@DMIRROR@/$(DMIRROR_NAME)/g' -e 's/$$/\r/' src/port/README.TXT > $(DIST)/README.TXT
 
 zip: dist
 	rm -f $(BUILD)/obsidian-edge-$(VERSION)$(CPUSUFFIX).zip
 	cd $(BUILD)/dist && zip -q -r -X ../obsidian-edge-$(VERSION)$(CPUSUFFIX).zip OBSIDIAN
 
-# one zip for the 68000, 68030 and 68060: the programs of the other
-# processors are renamed (EDGE_030.PRG, DMIRR030.PRG...) and put next to
-# the 68000 ones, which share EDGE.RSC and HELP.  The programs are removed
-# before each build, so that they are linked again for that processor.
-ALL_CPUS := 68030 68060
-ALLDIR := $(BUILD)/all/OBSIDIAN
+# the four zips of a release (68000, 68030, 68060, ColdFire), as published
+# by the CI for a tag v<VERSION>.  The programs are removed before each
+# build, so that they are linked again for that processor.
+RELEASE_CPUS := 68000 68030 68060 coldfire
 
-zip-all:
-	rm -f $(PROGRAMS)
-	$(MAKE) CPU=68000 dist
-	rm -rf $(BUILD)/all
-	mkdir -p $(BUILD)/all
-	cp -r $(DIST) $(ALLDIR)
-	for cpu in $(ALL_CPUS); do \
-		s=$${cpu#68}; \
+release:
+	for cpu in $(RELEASE_CPUS); do \
 		rm -f $(PROGRAMS); \
-		$(MAKE) CPU=$$cpu all || exit 1; \
-		cp $(BUILD)/EDGE.PRG $(ALLDIR)/EDGE_$$s.PRG; \
-		cp $(BUILD)/DMIRROR.PRG $(ALLDIR)/DMIRR$$s.PRG; \
+		$(MAKE) CPU=$$cpu zip || exit 1; \
 	done
-	sed -e 's/@VERSION@/$(VERSION)/' -e 's/for the @CPU@ processor/for the 68000, 68030 and 68060/' port/README.TXT port/README-ALL.TXT | sed -e 's/$$/\r/' > $(ALLDIR)/README.TXT
-	rm -f $(BUILD)/obsidian-edge-$(VERSION)-all.zip
-	cd $(BUILD)/all && zip -q -r -X ../obsidian-edge-$(VERSION)-all.zip OBSIDIAN
 	rm -f $(PROGRAMS)
 
 # --- test in Hatari ------------------------------------------------------

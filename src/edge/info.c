@@ -17,6 +17,8 @@
  *	Modified for Obsidian Edge (November 2026): compiler warnings fixed
  *
  *	Modified for Obsidian Edge (November 2026): DOS (MBR) and GPT disks refused
+ *
+ *	Modified for Obsidian Edge (December 2026): include paths of the src/ layout
  */
 
 /*
@@ -40,7 +42,7 @@
 #include "edgedefs.h"
 #include "miscdef.h"
 #include "proto.h"
-#include "lib/driver.h"
+#include "../lib/driver.h"
 
 #define MODULE_NUMBER	5		/* used by error() macro */
 

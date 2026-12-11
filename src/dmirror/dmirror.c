@@ -27,6 +27,8 @@
  *	Modified for Obsidian Edge (December 2026): processor no longer in the version
  *
  *	Modified for Obsidian Edge (December 2026): folders whose FAT chain loops no longer hang the test;
+ *
+ *	Modified for Obsidian Edge (December 2026): include paths of the src/ layout
  *	an invalid folder entry no longer frees a cluster of another folder
  *		of cluster numbers with the end-of-chain and bad-cluster marks
  */
@@ -52,13 +54,13 @@
 
 #include "../lib/extendos.h"
 #include "../lib/misc.h"
-#include "../edgedefs.h"
-#include "../section.h"
+#include "../edge/edgedefs.h"
+#include "../edge/section.h"
 
 /*
  *	stuff (currently) exclusive to dmirror
  */
-#include "../version.h"				/* same version as Obsidian Edge */
+#include "../edge/version.h"				/* same version as Obsidian Edge */
 
 #define ABORT_KEY		0x03				/* control-C */
 

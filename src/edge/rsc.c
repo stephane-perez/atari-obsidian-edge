@@ -16,6 +16,8 @@
  *	Modified for Obsidian Edge (November 2026): processor in the version
  *
  *	Modified for Obsidian Edge (December 2026): processor no longer in the version
+ *
+ *	Modified for Obsidian Edge (December 2026): include paths of the src/ layout
  */
 
 /*
@@ -66,7 +68,7 @@
 #include "proto.h"
 #include "version.h"
 #include "xrsrc.h"
-#include "lib/driver.h"
+#include "../lib/driver.h"
 
 #define MODULE_NUMBER	13		/* used by error() macro */
 

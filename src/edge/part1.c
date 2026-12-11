@@ -15,6 +15,8 @@
  *
  *	Modified for Obsidian Edge (November 2026): FAT32 (F32) partitions protected
  *	Modified for Obsidian Edge (December 2026): disks with a partition too large for the editor refused
+ *
+ *	Modified for Obsidian Edge (December 2026): include paths of the src/ layout
  */
 
 //NOTE: at the moment, a Load of SCSI info overwrites the original data in orgbuf,
@@ -66,7 +68,7 @@
 #include "edgedefs.h"
 #include "miscdef.h"
 #include "proto.h"
-#include "lib/driver.h"
+#include "../lib/driver.h"
 
 #define MODULE_NUMBER	11		/* used by error() macro */
 

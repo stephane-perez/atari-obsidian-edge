@@ -42,7 +42,7 @@ def flags():
     gccinc = subprocess.run([CROSS + "gcc", "-print-file-name=include"],
                             capture_output=True, text=True, check=True).stdout.strip()
     return ["-target", "m68k-unknown-linux", "-fsyntax-only", "-funsigned-char",
-            "-nostdinc", "-Ibuild/include", "-Iport/include", "-Iport/cmini",
+            "-nostdinc", "-Ibuild/include", "-Isrc/port/include", "-Isrc/port/cmini",
             "-I" + LIBCMINI + "/include", "-isystem", gccinc,
             "-include", "lattice.h", "-include", "cmini.h", "-DNDEBUG", "-D__MINT__"]
 
@@ -105,9 +105,7 @@ def visit(node, fname, out, loc):
 
 def main():
     os.chdir(ROOT)
-    files = sys.argv[1:] or sorted(glob.glob("*.c") + glob.glob("lib/*.c") +
-                                   glob.glob("dmirror/*.c") + glob.glob("port/*.c") +
-                                   glob.glob("port/cmini/*.c"))
+    files = sys.argv[1:] or sorted(glob.glob("src/*/*.c") + glob.glob("src/port/cmini/*.c"))
     base = flags()
     problems = 0
     for f in files:

@@ -24,6 +24,7 @@
  *	Modified for Obsidian Edge (November 2026): all end-of-chain values
  *
  *	Modified for Obsidian Edge (December 2026): destination locked during Copy Drive Image (FreeMiNT)
+ *	Modified for Obsidian Edge (December 2026): Copy Drive Image stops when the root directory cannot be copied
  */
 
 /*
@@ -589,6 +590,8 @@ char *rootbuf;
 	if (rc == 0)
 		rc = log_write(dev2,dpb.rds,dpb.nfat*dpb.spf+1,rootbuf,DIR);
 	free(rootbuf);
+	if (rc)								/* was ignored: the copy went on */
+		return -1;
 
 	nclus = allocate_max_units(1,dpb.bpc,&readbuf);
 	if (!nclus) {

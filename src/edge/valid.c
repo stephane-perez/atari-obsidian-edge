@@ -12,6 +12,7 @@
  *	Modified for Obsidian Edge (November 2026): compiler warnings fixed
  *
  *	Modified for Obsidian Edge (December 2026): buffered reading and writing of the validation files
+ *	Modified for Obsidian Edge (December 2026): long file names no longer overflow the display buffers
  */
 
 /*
@@ -390,18 +391,27 @@ PRIVATE void load_dta_to_string(DTA *dtap,char *temp)
 {
 char nm[NODE_LENGTH+1];
 char ext[EXT_LENGTH+1];
-char *p, *d, dt_str[20];
+char *p, *d, *end, dt_str[20];
 
+	/*
+	 *	names longer than 8+3 (FreeMiNT file systems) are cut:
+	 *	they used to overflow nm[] and ext[]
+	 */
 	strcpy(ext,"   ");
 	d = nm;
+	end = nm + NODE_LENGTH;
 	p = dtap->name;
 	while (*p != '\0') {
-		if (*p == '.') {
+		if ((*p == '.') && (end == nm + NODE_LENGTH)) {
 			*d = '\0';
 			d = ext;
+			end = ext + EXT_LENGTH;
 			p++;
-		} else
-			*d++ = *p++;
+		} else {
+			if (d < end)
+				*d++ = *p;
+			p++;
+		}
 	}
 	*d = '\0';
 	decode_date_time(dt_str,dtap->fdate,dtap->ftime,opt.datemode);

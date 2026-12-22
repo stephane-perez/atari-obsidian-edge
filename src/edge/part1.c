@@ -17,6 +17,7 @@
  *	Modified for Obsidian Edge (December 2026): disks with a partition too large for the editor refused
  *
  *	Modified for Obsidian Edge (December 2026): include paths of the src/ layout
+ *	Modified for Obsidian Edge (December 2026): no write before the partition table when there is no partition
  */
 
 //NOTE: at the moment, a Load of SCSI info overwrites the original data in orgbuf,
@@ -1205,7 +1206,8 @@ PART *p;
 	/*
 	 *	finally, adjust the last partition as necessary to fit
 	 */
-	(p-1)->size += scsi.size - pstart;	/* adjust size of last partition */
+	if (npart > 0)						/* no partition: p-1 is before scsi.part[] */
+		(p-1)->size += scsi.size - pstart;	/* adjust size of last partition */
 
 //	return 0;
 }

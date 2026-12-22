@@ -11,6 +11,20 @@ User-visible changes are also summarised, in plain ASCII for the Atari, in
 
 ## [Unreleased]
 
+### Fixed
+
+Found by a review of the whole code (static analysis and reading):
+
+- Validation: a file name longer than 8+3 characters (FreeMiNT file
+  systems such as ext2) overflowed two small buffers on the stack while
+  the file list was displayed (`load_dta_to_string()`, valid.c).
+- Copy Drive Image: an error while copying the root directory was ignored
+  and the copy of the data went on (`do_copyimage()`, disk.c).
+- Restore Disk Mirror: the result of `Fsfirst` was not checked, the file
+  size came from an unset DTA when the file was not found (info.c).
+- Partition editor: `complete_part_table()` wrote before the start of the
+  partition table when there was no partition (part1.c).
+
 ## [0.2.0] - 2026-12-11
 
 ### Added

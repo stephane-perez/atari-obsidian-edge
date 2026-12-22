@@ -19,6 +19,7 @@
  *	Modified for Obsidian Edge (November 2026): DOS (MBR) and GPT disks refused
  *
  *	Modified for Obsidian Edge (December 2026): include paths of the src/ layout
+ *	Modified for Obsidian Edge (December 2026): Restore Disk Mirror checks that the file was found
  */
 
 /*
@@ -224,7 +225,10 @@ int rc;
 		return;
 
 	Fsetdta(&dta);
-	Fsfirst(fname,0);								/* get file info */
+	if ((fid=Fsfirst(fname,0)) < 0) {				/* get file info */
+		error(fid,OPEN,fname);						/* (dta is not valid) */
+		return;
+	}
 
 	if ((fid=Fopen(fname,0)) < 0) {					/* open file */
 		error(fid,OPEN,dta.name);

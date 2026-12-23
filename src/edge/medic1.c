@@ -33,6 +33,7 @@
  *	Modified for Obsidian Edge (December 2026): folders whose FAT chain loops no longer hang Medic;
  *	Modified for Obsidian Edge (December 2026): labels with other attribute bits, full directories, lost clusters freed at the right index, no write after a failed read (Map Bad)
  *	Modified for Obsidian Edge (December 2026): VFAT reserved bytes are not garbage, trees deeper than 20 levels are not lost clusters
+ *	Modified for Obsidian Edge (December 2026): log kept in memory when it is on the tested drive, no abort while fixing, Map Bad fixes, untested disk not reported as OK
  *	an invalid folder entry no longer frees a cluster of another folder
  */
 
@@ -75,6 +76,7 @@
 #include <stdlib.h>
 #include <aes.h>
 #include <assert.h>
+#include <ctype.h>
 #include <dos.h>
 #include <oserr.h>
 #include <portab.h>
@@ -171,6 +173,9 @@ MLOCAL short errcnt[NERRTYPE];
  
 MLOCAL char medic_fname[MAX_PATHNAME];
 MLOCAL BWFILE *efile = NULL;		/* associated with 'medic_fname' */
+#define MEMLOG_STEP	4096
+MLOCAL char *memlog = NULL;			/* the log, when its file is on the drive being tested */
+MLOCAL long memlog_len = 0, memlog_size = 0;
 
 MLOCAL short nbadclus;
 MLOCAL short toodeep;			/* a folder was too deep to be checked */
@@ -254,6 +259,7 @@ PRIVATE int wait_bad(void);
 PRIVATE int wr_bysector(char *ptr1,char *ptr2,short nread,short clus);
 PRIVATE int wr_fat(char *ptr1,char *ptr2,short nread,unsigned short secloc);
 PRIVATE void write_errfile(char *fmt, ...);
+PRIVATE void close_errfile(void);
 
 
 
@@ -277,10 +283,7 @@ int rc;
 	if (rc > 0)					/* ok */
 		rc = max_clusters;
 
-	if (efile) {
-		bwclose(efile);
-		efile = NULL;
-	}
+	close_errfile();
 
 	free_pointers();
 	cleanup_diskmap();			/* because we use draw_block() */
@@ -367,7 +370,7 @@ static char title[MAX_DISPLAYSIZE];
 		strcpy(medic[VBOOTS].ob_spec,text[MISC_ERROR].ob_spec);
 		redraw_object(medic,VBOOTS);
 		bpb_alert(MD_BADBOOT_ALERT);
-		return 1;
+		return -1;				/* not tested (it was 1, "OK": Optimize went on) */
 	}
 	strcpy(medic[VBOOTS].ob_spec,text[MISC_OK].ob_spec);
 	redraw_object(medic,VBOOTS);
@@ -378,7 +381,7 @@ static char title[MAX_DISPLAYSIZE];
 	if (dpb.isfat16) {										/* fat16 */
 		if ((fat1=(char *)(fat16=malloc(dpb.bpf * 2L))) == NULL) {
 			error(dpb.bpf*2,MEMALLOC,"");
-			return 1;
+			return -1;			/* not tested: not "OK" */
 		}
 		fat2 = fat1 + dpb.bpf;
 		tfat = (unsigned short *)fat2;
@@ -395,7 +398,7 @@ static char title[MAX_DISPLAYSIZE];
 	} else {												/* fat12 */
 		if ((fat12=fat1=malloc(dpb.bpf * 4L)) == NULL) {
 			error(dpb.bpf*4,MEMALLOC,"");
-			return 1;
+			return -1;			/* not tested: not "OK" */
 		}
 		fat2 = fat1 + 2 * dpb.bpf;
 		rc = compare_fats(fat1,fat2);
@@ -406,7 +409,7 @@ static char title[MAX_DISPLAYSIZE];
 
 		if ((fat16=malloc(dpb.bpf * 4L)) == NULL) {
 			error(dpb.bpf*4,MEMALLOC,"");
-			return 1;
+			return -1;			/* not tested: not "OK" */
 		}
 		fat12_to_fat16(fat12,fat16);
 		tfat = fat16 + dpb.bpf;
@@ -454,10 +457,7 @@ static char title[MAX_DISPLAYSIZE];
 	medic[MBAREA].ob_flags |= HIDETREE;
 	medic[MSAREA].ob_flags |= HIDETREE;
 	medic[MRAREA].ob_flags &= ~HIDETREE;	/* display logical disk report */
-	if (efile) {
-		bwclose(efile);
-		efile = NULL;
-	}
+	close_errfile();
 
 	for (n = 0, *problems = 0; n < NERRTYPE; n++) {
 		sprintf(medic[ER1+n].ob_spec,"%5d",errcnt[n]);
@@ -660,7 +660,11 @@ char pathout[MAX_ERRFILEMSGSIZE];
 		if ((enddir=load_root(&mustwrite,pathin)) == NULL)
 			return -1;
 	}
-	if (get_key() < 0)
+	/*
+	 *	no abort while fixing: directories and data clusters are written
+	 *	as the scan goes, the FAT only at the end
+	 */
+	if ((get_key() < 0) && !fix)
 		return -1;
 
 	curfile = (DIRENTRY *)dirlist[dirlevel].dirbuf;
@@ -1715,6 +1719,13 @@ BAD *b1;
 			for (b1 = firstbad; b1; b1 = b1->next_bad)
 				fat16[b1->badclus] = dpb.badmask;
 
+			/*
+			 *	the first two entries are not free clusters: media byte
+			 *	and end mark (they were left at zero)
+			 */
+			fat16[0] = (dpb.bitmask & 0xff00) | ((dpb.media >= 0xf0) ? dpb.media : 0xf8);
+			fat16[1] = dpb.bitmask;
+
 			if (dpb.isfat16) {						/* fat16 */
 				swab(fat16,fat16,dpb.bpf);
 				fat12 = (char *)fat16;
@@ -1985,10 +1996,12 @@ char *temp;
 		/*
 		 *	count the clusters remaining in this subdirectory
 		 */
+		if (!valid_cluster(st) || (dirlevel+1 >= MAX_DIR_DEPTH))
+			continue;						/* damaged, or too deep for dirlist[]: left alone */
 		for (ncl = 1; fat16[st] != dpb.bitmask; ncl++) {
 			prev = st;
 			st = fat16[st];
-			if (!valid_cluster(st)) {
+			if (!valid_cluster(st) || (ncl >= dpb.cdata)) {	/* invalid cluster, or a loop */
 				fat16[prev] = dpb.bitmask;
 				break;
 			}
@@ -2414,12 +2427,20 @@ short maxsecs, nondatasecs;
 	maxsecs = maxclus * dpb.spc;
 	nondatasecs = dpb.nfat * dpb.spf + dpb.rds;
 
+	/*
+	 *	the buffer was not initialised: the FATs and the root were first
+	 *	overwritten with whatever the heap held, and an abort (Ctrl-C,
+	 *	write protection) left them like that.  With zeros, an aborted
+	 *	run leaves an empty disk.
+	 */
+	memset(ptr1,0x00,bufsize);
+
 	for (i = 0; i < passes; i++) {
 		sprintf(medic[NPASS].ob_spec,"%2d",i+1);
 		redraw_object(medic,NPASS);
 		redraw_object(medic,MDAREA);
-		for (secloc = 1; (int)secloc < (int)nondatasecs; secloc += numsecs) {
-			numsecs = min(nondatasecs-secloc,maxsecs);
+		for (secloc = 1; (int)secloc <= (int)nondatasecs; secloc += numsecs) {	/* '<' missed the last root sector */
+			numsecs = min(nondatasecs-secloc+1,maxsecs);
 			if (get_key() < 0)
 				return -1;
 			if ((err=write_no_retry(dev,numsecs,secloc,ptr1)) < 0) {
@@ -2527,11 +2548,12 @@ BAD *b, *n;
 		nerr = 0;
 		if (get_key() < 0)
 			return -1;
-		if (write_no_retry(dev,dpb.spc,secloc+nsec,ptr1) < 0)
+		/* one sector at a time (it was a whole cluster at each sector) */
+		if (write_no_retry(dev,1,secloc+nsec,ptr1) < 0)
 			nerr++;
-		if (read_no_retry(dev,dpb.spc,secloc+nsec,ptr2) < 0)
+		if (read_no_retry(dev,1,secloc+nsec,ptr2) < 0)
 			nerr++;
-		if (compare_memory(ptr1,ptr2,dpb.bpc))
+		else if (compare_memory(ptr1,ptr2,dpb.bps))
 			nerr++;
 		cursec = secloc + nsec;
 		if (nerr == 0)
@@ -2564,6 +2586,13 @@ long size;
 
 	for (dir = dirstart; (void *) dir < (void *) end; dir++) {
 		temp = dir->name;
+		/*
+		 *	a long-name entry is not a file: it was deleted here (cluster 0
+		 *	with name characters where the size is), or its characters
+		 *	replaced by X
+		 */
+		if (is_lfn(dir) || (*temp == DELETION_MARK) || (*temp == 0))
+			continue;
 		start = get_word((char *)&dir->start);
 		size = get_long((char *)&dir->size);
 		if ((start == 0) && (size == 0L))
@@ -2602,11 +2631,14 @@ PRIVATE int check_bad(DIRENTRY *file,short nclus,long size)
 {
 short st, prev;
 short start;
-int clusters;
+int clusters, steps;
+int removed = 0;
 int needtowrite = 0;
 
 	start = get_word((char *)&file->start);
 	if (start == 0)
+		return 0;
+	if (!valid_cluster(start))				/* (Medic deals with it) */
 		return 0;
 
 	/*
@@ -2623,45 +2655,44 @@ int needtowrite = 0;
 		start = fat16[st];
 		fat16[st] = dpb.badmask;
 		putword(&file->start,start);
+		removed++;
+		if (!valid_cluster(start))			/* damaged chain: nothing left to keep */
+			return -1;
 		size -= dpb.bpc;
 		putlong(&file->size,size);
 		needtowrite = 1;
 	}
 
 	/*
-	 *	now process the rest of the FAT chain
+	 *	now process the rest of the FAT chain: 'prev' is the last good
+	 *	cluster, 'st' the one after it.  (The old loop did not test the
+	 *	cluster that followed a bad one: of two consecutive bad clusters
+	 *	the second stayed in the file; it had no limit for a chain that
+	 *	loops; and the size it had adjusted was then overwritten.)
 	 */
-	for (clusters = 0; TRUE; ) {
-		prev = st;
-		st = fat16[st];
-
-		if (is_bad_cluster(st)) {			/* bad cluster: */
-			if (fat16[st] == dpb.bitmask) {		/* if it was the end of chain, */
-				fat16[st] = dpb.badmask;		/* mark it as bad now          */
-				fat16[prev] = dpb.bitmask;		/* and mark the previous cluster as end */
-				needtowrite = 1;
-				break;
-			}
-			fat16[prev] = fat16[st];			/* otherwise point the previous to the next, */
-			fat16[st] = dpb.badmask;			/* and mark the current as bad */
-			st = fat16[prev];					/* reset the next */
-			size -= dpb.bpc;					/* adjust the file size (we know how much we've lost) */
-			putlong(&file->size,size);
-			needtowrite = 1;
-		} else clusters++;					/* good cluster: count it */
-
-		if (st == (short)dpb.bitmask)				/* end of chain */
+	for (clusters = 1, steps = 0, prev = st; TRUE; ) {
+		st = fat16[prev];
+		if (st == (short)dpb.bitmask)		/* end of chain */
 			break;
-
-		if (!valid_cluster(st)) {			/* invalid cluster: */
+		if (!valid_cluster(st) || (++steps > dpb.cdata)) {	/* invalid cluster, or a loop: */
 			fat16[prev] = dpb.bitmask;			/* mark previous as end of chain */
-			clusters--;							/* adjust the cluster count */
 			needtowrite = 1;
 			break;
 		}
+		if (is_bad_cluster(st)) {			/* bad cluster: */
+			fat16[prev] = fat16[st];			/* point the previous to the next (or end), */
+			fat16[st] = dpb.badmask;			/* mark the current as bad, */
+			removed++;
+			size -= dpb.bpc;					/* adjust the file size (we know how much we've lost) */
+			putlong(&file->size,size);
+			needtowrite = 1;
+			continue;							/* and test the new next cluster */
+		}
+		clusters++;							/* good cluster: count it */
+		prev = st;
 	}
 
-	if (clusters != nclus) {
+	if (clusters != nclus - removed) {		/* chain length does not match the size */
 		putlong(&file->size,((long)clusters)<<dpb.cluster_shift);
 		needtowrite = 1;
 	}
@@ -2677,6 +2708,34 @@ int needtowrite = 0;
 PRIVATE void write_errfile(char *fmt, ...)
 {
 va_list args;
+char line[512], *p;
+long len;
+
+	/*
+	 *	when the log is on the drive being tested, writing it through
+	 *	GEMDOS while Medic holds (and later writes) its own copy of the FAT
+	 *	loses either the clusters of the log or the repairs: the log is
+	 *	then kept in memory, and written by close_errfile()
+	 */
+	if (toupper(opt.filepath[0]) == 'A'+dev) {
+		va_start(args,fmt);
+		vsnprintf(line,sizeof(line),fmt,args);
+		va_end(args);
+		len = strlen(line);
+		if (memlog_len + len + 1 > memlog_size) {
+			if ((p=malloc(memlog_size+MEMLOG_STEP)) == NULL)
+				return;				/* no memory: the message is lost */
+			if (memlog) {
+				memcpy(p,memlog,memlog_len+1);
+				free(memlog);
+			}
+			memlog = p;
+			memlog_size += MEMLOG_STEP;
+		}
+		strcpy(memlog+memlog_len,line);
+		memlog_len += len;
+		return;
+	}
 
 	if (!open_errfile())
 		return;
@@ -2685,6 +2744,27 @@ va_list args;
 	bwvprintf(efile,fmt,args);
 	va_end(args);
 	bwflush(efile);			/* one write per message: the log survives a crash or a reset */
+}
+
+/*
+ *	close the log; write it first if it was kept in memory
+ */
+PRIVATE void close_errfile(void)
+{
+	if (memlog) {
+		if (memlog_len) {
+			_mediach(dev);			/* GEMDOS must read the FAT again before it writes */
+			if (open_errfile())
+				bwputs(memlog,efile);
+		}
+		free(memlog);
+		memlog = NULL;
+		memlog_len = memlog_size = 0;
+	}
+	if (efile) {
+		bwclose(efile);
+		efile = NULL;
+	}
 }
 
 PRIVATE int open_errfile()

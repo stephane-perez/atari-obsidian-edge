@@ -14,6 +14,7 @@
  *	Modified for Obsidian Edge (November 2026): CR of CR LF line ends removed
  *
  *	Modified for Obsidian Edge (December 2026): buffered reading (libcmini's
+ *	Modified for Obsidian Edge (December 2026): window title bounded
  *	fgetc() makes one GEMDOS call per character)
  */
 
@@ -136,7 +137,7 @@ long saveline;
 		return;
 	}
 
-	sprintf(title,text[VIEW_TITLE].ob_spec,fname);
+	snprintf(title,sizeof(title),text[VIEW_TITLE].ob_spec,fname);	/* (a long path overflowed the title) */
 	wind_set(win1,WF_NAME,ADDR(title));
 	wind_set(win1,WF_INFO,ADDR(text[VIEW_INFO].ob_spec));
 

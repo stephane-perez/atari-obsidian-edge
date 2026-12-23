@@ -19,6 +19,7 @@
  *	Modified for Obsidian Edge (November 2026): CR of CR LF line ends removed
  *
  *	Modified for Obsidian Edge (December 2026): buffered reading
+ *	Modified for Obsidian Edge (December 2026): file selector name buffers enlarged; no write past the path field
  */
 
 /*
@@ -465,7 +466,8 @@ char pname[MAX_PATHNAME];
 			break;
 		case SAVEPREF:
 			edit = VALPATH;
-			if (check_path(tval->te_ptext) >= 0) {
+			if (((int)strlen(tval->te_ptext) < tval->te_txtlen-1 || tval->te_ptext[strlen(tval->te_ptext)-1] == '\\')	/* room for the '\' that check_path() adds */
+			 && (check_path(tval->te_ptext) >= 0)) {
 				makedir(tval->te_ptext);
 				save_prefs(opt);
 				edit = -1;
@@ -745,7 +747,7 @@ PUBLIC int get_existing_fname(char *pfname,const char *path,const char *fmask,co
 {
 short button = 0;
 int n, was_hidden;
-char temp[MAX_FILENAME], pathname[MAX_PATHNAME], *lastslash;
+char temp[MAX_PATHNAME], pathname[MAX_PATHNAME], *lastslash;	/* temp: a file selector may return a long name */
 
 	save_screen();
 	was_hidden = mouse_on();
@@ -789,7 +791,7 @@ PUBLIC int get_writeable_fname(char *pfname,const char *path,const char *fmask,c
 {
 short button = 0;
 int n, was_hidden;
-char temp[MAX_FILENAME], pathname[MAX_PATHNAME], *lastslash;
+char temp[MAX_PATHNAME], pathname[MAX_PATHNAME], *lastslash;	/* temp: a file selector may return a long name */
 
 	save_screen();
 	was_hidden = mouse_on();
@@ -837,7 +839,7 @@ PUBLIC int get_path(char *pfname,const char *path,const char *fmask,const char *
 {
 int n, was_hidden;
 short button = 0;
-char temp[MAX_FILENAME], pathname[MAX_PATHNAME], *lastslash;
+char temp[MAX_PATHNAME], pathname[MAX_PATHNAME], *lastslash;	/* temp: a file selector may return a long name */
 
 	save_screen();
 	was_hidden = mouse_on();

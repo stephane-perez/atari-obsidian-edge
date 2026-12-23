@@ -827,3 +827,9 @@
 #define DI_LAYOUT_ALERT  78  /* Alert-string */
 
 #define OP_IOERR_ALERT   79  /* Alert-string */
+
+#define PT_OVERLAP_ALERT 80  /* Alert-string */
+
+#define PT_ICDMODE_ALERT 81  /* Alert-string */
+
+#define PT_ICDDISK_ALERT 82  /* Alert-string */

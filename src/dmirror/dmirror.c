@@ -30,6 +30,7 @@
  *
  *	Modified for Obsidian Edge (December 2026): include paths of the src/ layout
  *	Modified for Obsidian Edge (December 2026): fixes shared with medic1.c and opt2.c (labels, folders with other attribute bits, long names, FAT loops), refused boot sectors really refused
+ *	Modified for Obsidian Edge (December 2026): the mirror is written to a temporary file before the previous ones are rotated
  *	an invalid folder entry no longer frees a cluster of another folder
  *		of cluster numbers with the end-of-chain and bad-cluster marks
  */
@@ -66,6 +67,7 @@
 #define ABORT_KEY		0x03				/* control-C */
 
 #define MIRROR_BACK		"MIRROR_%c.BAK"		/* template for backup mirror file */
+#define MIRROR_TEMP		"MIRROR_%c.$$$"		/* the mirror while it is written */
 
 #define DOS_ERROR		1		/* codes for errmsg() function */
 #define BIOS_ERROR		2
@@ -833,12 +835,29 @@ unsigned short *f16start = f16;
  *
  *	source:	info.c
  */
+/*
+ *	write one mirror file: 0 OK, -1 error, -2 disk full
+ */
+static int write_mirror(char *name,char *buf,long len)
+{
+long fh, n;
+
+	if ((fh=Fcreate(name,0)) < 0)
+		return (fh == -36L) ? -2 : -1;		/* EACCDN: the root directory is full */
+	n = Fwrite((short)fh,len,buf);
+	if (Fclose((short)fh) < 0)
+		return -1;
+	if (n < 0)
+		return -1;
+
+	return (n == len) ? 0 : -2;
+}
+
 int save_info(short dev,char *path)
 {
 int i, nsec, rc = 0;
 long ntowrite;
-FILE *fp;
-char fbootf[MAX_PATHNAME], bak[MAX_PATHNAME];
+char fbootf[MAX_PATHNAME], bak[MAX_PATHNAME], tmp[MAX_PATHNAME];
 MYBPB tpb;
 char *rootbuf;
 
@@ -870,31 +889,40 @@ char *rootbuf;
 
 	sprintf(fbootf,"%s" MIRROR_FILE,path,'A'+dev);
 	sprintf(bak,"%s" MIRROR_BACK,path,'A'+dev);
+	sprintf(tmp,"%s" MIRROR_TEMP,path,'A'+dev);
+
+	/*
+	 *	the new mirror is written to a temporary file, and the files are
+	 *	rotated once it is complete.  (The .DAT file used to be renamed
+	 *	to .BAK first: with a full disk, the previous .BAK was lost and
+	 *	the new .DAT was truncated, leaving one good mirror out of two;
+	 *	twice in a row, none.)  When there is no room for a third file,
+	 *	the oldest one (.BAK) is given up and the write tried again.
+	 */
+	rc = write_mirror(tmp,rootbuf,ntowrite);
+	if ((rc == -2) && (access(bak,0) == 0)) {
+		remove(bak);
+		rc = write_mirror(tmp,rootbuf,ntowrite);
+	}
+	free(rootbuf);
+	if (rc < 0) {
+		remove(tmp);
+		if (rc == -2)
+			errmsg(OTHER_ERROR,0,"Disk is full","");
+		else errmsg(OTHER_ERROR,0,"Error writing",fbootf);
+		return -1;
+	}
+
 	if (access(fbootf,0) == 0) {
 		remove(bak);
 		rename(fbootf,bak);
 	}
-
-	if (!(fp=fopen(fbootf,"wb"))) {
-		errmsg(DOS_ERROR,_OSERR,"creating",fbootf);
-		free(rootbuf);
+	if (rename(tmp,fbootf) != 0) {
+		errmsg(OTHER_ERROR,0,"Error creating",fbootf);
 		return -1;
 	}
 
-	for (i = 0; i <= MAX_RETRY; i++)
-		if ((rc=fwrite(rootbuf,ntowrite,1,fp)) == 1)
-			break;
-
-	if (i > MAX_RETRY) {
-		if (rc == 0)
-			errmsg(OTHER_ERROR,0,"Disk is full","");
-		else errmsg(DOS_ERROR,_OSERR,"writing",fbootf);
-		rc = -1;
-	} else rc = 0;
-
-	fclose(fp);
-	free(rootbuf);
-	return rc;
+	return 0;
 }
 
 /*
@@ -1393,7 +1421,7 @@ int i;
  */
 int calcdays(unsigned short date)
 {
-static short cumdays[13] = { 0, 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334 };
+static short cumdays[16] = { 0, 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 334, 334, 334 };	/* (months 13-15 of a bad date) */
 int days, yy, mm, dd;
 
 	yy = (date >> 9) & 0x7f;

@@ -5,12 +5,8 @@ Obsidian Edge is a fork of Diamond Edge v2.57.  This is a summary of
 the changes compared to Diamond Edge v2.57; for details, see the git
 history: https://github.com/stephane-perez/atari-obsidian-edge
 
-Since v0.1.3
-------------
-  . The programs are named after the processor, one zip for each:
-    EDGE.PRG and DMIRROR.PRG (68000), EDGE_030.PRG and DMIR_030.PRG
-    (68030), EDGE_060.PRG and DMIR_060.PRG (68060), EDGE_CF.PRG and
-    DMIR_CF.PRG (ColdFire)
+v0.2.1 (December 2026)
+----------------------
   . Fixes from a review of the whole code:
     - Validation: long file names (FreeMiNT) no longer overflow a buffer
     - Copy Drive Image stops if the root directory cannot be copied
@@ -43,6 +39,34 @@ Since v0.1.3
     - Copy Drive Defrag: a FAT12 destination is refused before it is
       erased; full root directory detected
     - Damaged or hand-edited INF files no longer overflow a buffer
+    - Validation: "Create CRC file" computed a checksum, not a CRC.
+      New files hold a real CRC; older files are still checked.
+      Unreadable files are no longer recorded as valid
+    - Optimize: read and write errors are reported at the end (they
+      were ignored); a folder that cannot be read stops the
+      optimization before anything is written
+    - Medic: the log MEDIC_X.ERR can be on the drive being repaired;
+      Ctrl-C is ignored while fixing; a disk that cannot be tested is
+      not reported as good
+    - Map Bad: consecutive bad clusters, long file names, and several
+      faults of the destructive write-read test
+    - Obsidian Mirror keeps the previous mirror files when the disk
+      is full
+    - Save Disk Mirror: a read error no longer leaves an empty file
+    - Partition editor: the table is checked before Install, Rebuild,
+      Save and Print (overlaps, rows changed without Recalc); ICD
+      disks and ICD mode with more than 4 partitions are refused (the
+      table written was wrong); several Rebuild faults
+    - Copy Drive Image checks the whole layout of the two drives
+    - Copy Drive Defrag: files larger than 16 MB
+    - File selector: long file names (FreeMiNT, MagiC)
+
+v0.2.0 (December 2026)
+----------------------
+  . The programs are named after the processor, one zip for each:
+    EDGE.PRG and DMIRROR.PRG (68000), EDGE_030.PRG and DMIR_030.PRG
+    (68030), EDGE_060.PRG and DMIR_060.PRG (68060), EDGE_CF.PRG and
+    DMIR_CF.PRG (ColdFire)
 
 v0.1.3 (December 2026)
 ----------------------

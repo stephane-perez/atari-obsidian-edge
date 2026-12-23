@@ -110,25 +110,31 @@ BPB *tbpb;
 		return -1;
 	}
 
+	/*
+	 *	read the sectors before the file is created: a read error (or a
+	 *	lack of memory) used to leave an empty file in place of the
+	 *	previous mirror
+	 */
 	sprintf(fbootf,"%s" MIRROR_FILE,path,'A'+savedev);
-	if ((fboot=Fcreate(fbootf,0)) >= 0L) {
-		nsec = 1 + 2 * tpb.spf + tpb.rds;
-		if ((rootbuf=malloc(nsec*tpb.bps)) != NULL) {
-			if (log_read(savedev,nsec,0,rootbuf,BOOT) == 0) {
-				memmove(rootbuf+tpb.bps+tpb.bpf,rootbuf+tpb.bps+2*tpb.bpf,tpb.rdb);
-													/* new format only saves the first FAT */
-				ntowrite = tpb.bps + tpb.bpf + tpb.rdb;
-				if (file_write(fboot,ntowrite,rootbuf,fbootf))
-					rc = -1;
-			} else rc = -1;
-		} else {
-			error(nsec*tpb.bps,MEMALLOC,"");
-			rc = -1;
-		}
-		Fclose(fboot);
-	} else {
+	nsec = 1 + 2 * tpb.spf + tpb.rds;
+	if ((rootbuf=malloc((long)nsec*tpb.bps)) == NULL) {
+		error((long)nsec*tpb.bps,MEMALLOC,"");
+		rc = -1;
+	} else if (log_read(savedev,nsec,0,rootbuf,BOOT)) {
+		rc = -1;
+	} else if ((fboot=Fcreate(fbootf,0)) < 0) {
 		error(fboot,OPEN,fbootf);
 		rc = -1;
+	} else {
+		memmove(rootbuf+tpb.bps+tpb.bpf,rootbuf+tpb.bps+2*tpb.bpf,tpb.rdb);
+											/* new format only saves the first FAT */
+		ntowrite = tpb.bps + tpb.bpf + tpb.rdb;
+		if (file_write(fboot,ntowrite,rootbuf,fbootf))
+			rc = -1;
+		if (Fclose(fboot) < 0)
+			rc = -1;
+		if (rc < 0)
+			Fdelete(fbootf);				/* incomplete: it must not be restored */
 	}
 
 	free(bootbuf);
@@ -179,7 +185,8 @@ OBJECT *obj;
 		savep = fbootf;
 		for (j = 0, obj = &saveinfo[SIA]; j < NUM_DEVICES; j++, obj++)
 			if (obj->ob_state & SELECTED)
-				save_info(j,savep);
+				if (save_info(j,savep) < 0)
+					break;						/* (the error has been shown) */
 	}
 }
 
@@ -599,6 +606,7 @@ PRIVATE void read_and_edit_root(short id,short lun)
 {
 char *iobuf;
 long bufsize, fsize;
+int alert;
 
 	if (refuse_foreign_disk(id,lun))		/* DOS (MBR) or GPT disk */
 		return;
@@ -608,8 +616,8 @@ long bufsize, fsize;
 		return;
 	}
 	fsize = read_info_file(iobuf,bufsize);
-	if ((fsize >= 0L) && has_big_part(iobuf,fsize))	/* as for a disk: the table would be cut */
-		xform_alert(1,PT_BIGPART_ALERT);
+	if ((fsize >= 0L) && (alert=unsupported_table(iobuf,fsize)))	/* as for a disk: the table would be cut */
+		xform_alert(1,alert);
 	else if (fsize >= 0L)
 		do_scsi_edit(id,lun,iobuf,fsize);
 

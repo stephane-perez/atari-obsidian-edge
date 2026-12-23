@@ -19,6 +19,7 @@
  *	Modified for Obsidian Edge (December 2026): include paths of the src/ layout
  *	Modified for Obsidian Edge (December 2026): no write before the partition table when there is no partition
  *	Modified for Obsidian Edge (December 2026): XGM chains bounded, stale XGM flags and root sector fixed, BGM partitions over 1 GB refused, table overflow
+ *	Modified for Obsidian Edge (December 2026): table checked before Install/Save/Print, ICD disks and ICD mode beyond 4 partitions refused, rebuild fixes
  */
 
 //NOTE: at the moment, a Load of SCSI info overwrites the original data in orgbuf,
@@ -215,6 +216,7 @@ PRIVATE void save_parts(short id,short lun);
 PRIVATE long secs_to_cmegs(long sectors);
 PRIVATE void set_tos_ptype(PART *part);
 PRIVATE void update_avail(void);
+PRIVATE int table_ok(void);
 PRIVATE void update_total(void);
 PRIVATE int write_scsi_info(short id,short lun);
 
@@ -353,6 +355,49 @@ int i;
 }
 
 /*********************************************************/
+/*
+ *	ICD and Supra drivers keep partitions 5 to 12 in eight more entries of
+ *	physical sector 0, at 0x156.  The editor does not read them: it showed
+ *	the first four partitions only, and the others could be overwritten by
+ *	a partition made larger.  Such disks are refused.
+ */
+PRIVATE int has_icd_entries(char *buf)
+{
+PART *p;
+long dsize = disksize(buf);
+int i, j;
+
+	for (i = 0, p = (PART *)(buf+0x156); i < 8; i++, p++) {
+		if (!(p->exists & 0x01))
+			continue;
+		for (j = 0; j < 3; j++)
+			if (!isalnum((unsigned char)p->type[j]))
+				break;
+		if (j < 3)
+			continue;
+		if ((p->firstsector <= 0L) || (p->size <= 0L))
+			continue;
+		if ((dsize > 0L) && (p->firstsector + p->size > dsize))
+			continue;
+		return TRUE;
+	}
+
+	return FALSE;
+}
+
+/*
+ *	returns the alert to show if the root sectors cannot be edited, else 0
+ */
+PUBLIC int unsupported_table(char *buf,long size)
+{
+	if (has_big_part(buf,size))
+		return PT_BIGPART_ALERT;
+	if (has_icd_entries(buf))
+		return PT_ICDDISK_ALERT;
+
+	return 0;
+}
+
 PUBLIC void do_part(void)
 {
 	strcpy(selscsi[SELSTOP].ob_spec,text[PART_SELECT].ob_spec);
@@ -367,6 +412,7 @@ PRIVATE void load_and_edit_root(short id,short lun)
 {
 char *rootbuf;
 long size;
+int alert;
 
 	if (refuse_foreign_disk(id,lun))
 		return;
@@ -375,8 +421,8 @@ long size;
 		return;
 	}
 	size = load_root_sectors(id,lun,rootbuf);
-	if ((size > 0L) && has_big_part(rootbuf,size))
-		xform_alert(1,PT_BIGPART_ALERT);
+	if ((size > 0L) && (alert=unsupported_table(rootbuf,size)))
+		xform_alert(1,alert);
 	else if (size > 0L)
 		do_scsi_edit(id,lun,rootbuf,size);
 	else xform_alert(1,PT_ROOTSEC_ALERT);
@@ -563,8 +609,8 @@ static char info[MAX_DISPLAYSIZE];
 			}
 			memcpy(savebuf,buf,ROOTSEC_BUFSIZE);
 			n = read_info_file(buf,ROOTSEC_BUFSIZE);
-			if ((n >= 0L) && has_big_part(buf,n)) {	/* as for a disk: the table would be cut */
-				xform_alert(1,PT_BIGPART_ALERT);
+			if ((n >= 0L) && (j=unsupported_table(buf,n))) {	/* as for a disk: the table would be cut */
+				xform_alert(1,j);
 				n = -1L;
 			}
 			if (n < 0L)
@@ -585,20 +631,16 @@ static char info[MAX_DISPLAYSIZE];
 		case ESPRINT:
 			loadob_topart();
 			load_and_update(toppart);
-			if (secavail < 0) {
-				xform_alert(1,PT_SPCERR_ALERT);
+			if (table_ok() < 0)
 				break;
-			}
 			print_parts(id,lun);
 			break;
 
 		case ESSAVE:
 			loadob_topart();
 			load_and_update(toppart);
-			if (secavail < 0) {
-				xform_alert(1,PT_SPCERR_ALERT);
+			if (table_ok() < 0)
 				break;
-			}
 			save_parts(id,lun);
 			break;
 
@@ -609,10 +651,8 @@ static char info[MAX_DISPLAYSIZE];
 		case PARTONLY:
 			loadob_topart();
 			load_and_update(toppart);
-			if (secavail < 0) {
-				xform_alert(1,PT_SPCERR_ALERT);
+			if (table_ok() < 0)
 				break;
-			}
 			if (opt.warn || opt.novice)
 				if (xform_alert(2,PT_INSPART_ALERT) == 2)
 					break;
@@ -626,10 +666,8 @@ static char info[MAX_DISPLAYSIZE];
 		case PARTNREB:
 			loadob_topart();
 			load_and_update(toppart);
-			if (secavail < 0) {
-				xform_alert(1,PT_SPCERR_ALERT);
+			if (table_ok() < 0)
 				break;
-			}
 			if (opt.warn || opt.novice)
 				if (xform_alert(2,PT_REBUILD_ALERT) == 2)
 					break;
@@ -639,10 +677,8 @@ static char info[MAX_DISPLAYSIZE];
 		case REBUILD1:
 			loadob_topart();
 			load_and_update(toppart);
-			if (secavail < 0) {
-				xform_alert(1,PT_SPCERR_ALERT);
+			if (table_ok() < 0)
 				break;
-			}
 			if (opt.warn || opt.novice)
 				if (xform_alert(2,PT_REBPART_ALERT) == 2)
 					break;
@@ -652,10 +688,8 @@ static char info[MAX_DISPLAYSIZE];
 		case ONEBOOT:
 			loadob_topart();
 			load_and_update(toppart);
-			if (secavail < 0) {
-				xform_alert(1,PT_SPCERR_ALERT);
+			if (table_ok() < 0)
 				break;
-			}
 			oneboot(id,lun);
 			break;
 
@@ -1542,6 +1576,61 @@ PART *p;
 	convert_size(scsiedit[ESAVAIL].ob_spec,secavail,TRUE);
 }
 
+/*
+ *	check the table before it is printed, saved or installed.
+ *
+ *	These functions only tested 'secavail', which Recalc had computed: after
+ *	an edit without Recalc, the old number of partitions and the old starts
+ *	were used, and partitions that overlapped could be installed.  The table
+ *	is not recalculated here (that would move the partitions of a disk
+ *	whose table was only loaded): it is checked as it stands.
+ *
+ *	returns 0 if OK, -1 if not (an alert has been shown)
+ */
+PRIVATE int table_ok()
+{
+int i, n;
+long next, start;
+PART *p;
+
+	for (n = 0, p = &scsi.part[0]; (n < MAX_PARTITIONS) && !iszero(p); n++, p++)
+		;
+	if (n != npart) {				/* rows added or removed since the last Recalc */
+		xform_alert(1,PT_OVERLAP_ALERT);
+		return -1;
+	}
+
+	update_avail();
+	if (secavail < 0) {
+		xform_alert(1,PT_SPCERR_ALERT);
+		return -1;
+	}
+
+	for (i = 0, p = &scsi.part[0], next = 1L; i < npart; i++, p++) {
+		start = p->firstsector;
+		if ((partmode == PARTMODE_ATARI) && xgminfo.flag[i])
+			start--;				/* its extended root sector */
+		if ((start < next) || (p->size <= 0L)
+		 || ((scsi.size > 0L) && (p->firstsector + p->size > scsi.size))) {
+			xform_alert(1,PT_OVERLAP_ALERT);
+			return -1;
+		}
+		next = p->firstsector + p->size;
+	}
+
+	/*
+	 *	this editor puts ICD entries 5 to 12 after the fourth one (from
+	 *	0x1F6, over the bad sector list, the checksum and the next sector);
+	 *	ICD and Supra drivers expect them at 0x156
+	 */
+	if ((partmode == PARTMODE_ICD) && (npart > MAX_PARTS_ATARI)) {
+		xform_alert(1,PT_ICDMODE_ALERT);
+		return -1;
+	}
+
+	return 0;
+}
+
 /****************************************************************************/
 PRIVATE void update_total()
 {
@@ -1863,7 +1952,7 @@ PART *p;
 		memcpy(type,p->type,3);
 		type[3] = '\0';
 		sprintf(line," %2d   %7ld   %7ld   %s   %s%c    %c      %c",
-				i,p->firstsector,p->firstsector+p->size-1,
+				i+1,p->firstsector,p->firstsector+p->size-1,	/* numbered from 1, as in the dialog */
 				sizestr,type,xgminfo.flag[i]?'*':' ',
 				isactive(p)?CHECK_MARK:' ',isbootable(p)?CHECK_MARK:' ');
 		if (!print_string(line))
@@ -2226,6 +2315,10 @@ MYBPB mybpb, dummybpb;
 				break;
 	} else secsize = MIN_LOGSECSIZE;
 
+	if (nbytes/secsize > 65535L) {			/* (the 16-bit count wrapped: a small file system was made) */
+		xform_alert(1,PT_BIGERR_ALERT,1);
+		return -1;
+	}
 	logsecs = (unsigned short) (nbytes/secsize);
 
 	nps = secsize / PHYSICAL_SECSIZE;
@@ -2264,6 +2357,13 @@ MYBPB mybpb, dummybpb;
 		mybpb.ndir = DEFAULT_RDE;
 	}
 
+	if (mybpb.spc != DEFAULT_SPC) {			/* the FAT size above is for DEFAULT_SPC */
+		nwrite = (logsecs/mybpb.spc*sizeof(WORD) + secsize-1) / secsize;
+		if (all || (dummybpb.spf < nwrite) || (dummybpb.spf > nwrite + 1))
+			mybpb.spf = nwrite;
+		else mybpb.spf = dummybpb.spf;
+	}
+
 	mybpb.tsec = logsecs;
 	mybpb.media = DEFAULT_MEDIA;
 	mybpb.spt = (force_newbuf) ? 0 : secpt(scsi.orgbuf);
@@ -2272,7 +2372,7 @@ MYBPB mybpb, dummybpb;
 	loadboot(buf,&mybpb);
 
 	if (all)
-		num2write = (1+mybpb.nfat*mybpb.spf)*nps + (mybpb.ndir*sizeof(DIRENTRY)+PHYSICAL_SECSIZE-1)/PHYSICAL_SECSIZE;
+		num2write = (1+mybpb.nfat*mybpb.spf)*nps + ((mybpb.ndir*sizeof(DIRENTRY)+secsize-1)/secsize)*nps;	/* whole logical sectors of root directory */
 	else num2write = 1;
 
 	for (nout = 0; nout < num2write; nout += nwrite) {

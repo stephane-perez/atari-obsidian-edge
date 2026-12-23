@@ -113,7 +113,10 @@ with GCC (`m68k-atari-mint`) and libcmini. See `README.md` (layout: `src/edge`, 
   pseudo-root sector, chainable, for more than 4 partitions); also `F32`
   (FAT32, HDDriver), `ACK`/`OOP` (Spectre), `OS9`. ICD/Supra: up to 12
   entries in sector 0, extra ones at `0x156`…`0x1AA` (step 12); an Atari
-  driver only sees the first 4. TOS 1.00 partitions ≤ 32767 sectors, TOS 1.04
+  driver only sees the first 4. The partition editor's own ICD mode puts
+  entries 5–12 after the fourth one (wrong): refused beyond 4 partitions
+  (`table_ok()`), and disks with entries at `0x156` are refused
+  (`has_icd_entries()`). TOS 1.00 partitions ≤ 32767 sectors, TOS 1.04
   ≤ 65535, TOS 4.00 logical sectors up to 16384 bytes.
 - **Not in the manual, and not handled by Edge**: DOS **MBR** disks (`55AA`
   signature, table at `0x1BE`, which overlaps the AHDI entries) and **GPT**
@@ -185,6 +188,8 @@ Manual (CC BY-SA 4.0, not in the repository):
   clusters, bad clusters. Without Auto-Fix: test pass, then Fix now / View
   (log `MEDIC_X.ERR`) / Cancel. FAT1≠FAT2: choose a FAT for the pass.
 - **Validation**: Create CRC/Sum file (`DRIVE_X.VAL`), Validate (`VALID_X.ERR`).
+  Method codes in the file: 1 checksum, 2 old "CRC" (was a checksum: kept
+  as such), 3 real CRC (`CRC16`, written since 0.2.1).
 - **Map Bad Drive** (Alt-B): read-read, read-write-read, write-read
   (destructive); Fix now marks bad clusters then runs Medic.
 - **Partition Hard Disk** (Alt-H, needs SCSIDRV, e.g. HDDriver): edit

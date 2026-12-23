@@ -540,7 +540,8 @@ char temp[MAX_DISPLAYSIZE];
  */
 PRIVATE int copy_image(int dev1,int dev2)
 {
-int cmpbps, cmpcdata, nout, ndo;
+int nout, ndo;
+MYBPB src;
 int nclus, ls, i;
 long rc;
 short lastused = 1;		/* hwm of used clusters */
@@ -553,14 +554,20 @@ char *rootbuf;
 		bpb_alert(GEN_BPB_ALERT);
 		return 0;
 	}
-	cmpbps = dpb.bps;
-	cmpcdata = dpb.cdata;
+	src = dpb;
 	dev = dev2;
 	if (get_mybpb(&dpb,dev) < 0) {
 		bpb_alert(GEN_BPB_ALERT);
 		return 0;
 	}
-	if ((cmpbps != dpb.bps) || (cmpcdata != dpb.cdata)) {
+	/*
+	 *	the FATs, the root and the clusters are copied sector for sector:
+	 *	the whole layout must be the same (only the sector size and the
+	 *	number of clusters were compared)
+	 */
+	if ((src.bps != dpb.bps) || (src.cdata != dpb.cdata)
+	 || (src.spc != dpb.spc) || (src.spf != dpb.spf) || (src.rds != dpb.rds)
+	 || (src.nfat != dpb.nfat) || (src.isfat16 != dpb.isfat16) || (src.firstd != dpb.firstd)) {
 		xform_alert(1,CP_COMPAT_ALERT);
 		return 0;
 	}
@@ -741,6 +748,8 @@ char *f12;
 			bfree /= 1024;						/* scaling factor for faster calc */
 			tbyte /= 1024;
 		}
+		if (tbyte <= 0)							/* (no division by zero) */
+			tbyte = 1;
 		thousandths = (tbyte - bfree) * 1000 / tbyte;	/* used */
 		chart[CBAR+i*2].ob_width = chart[CBARMAX+i*2].ob_width * thousandths / 1000;
 
@@ -776,6 +785,8 @@ char *f12;
 		tfree /= 1024;						/* scaling factor for faster calc */
 		ttot /= 1024;
 	}
+	if (ttot <= 0)							/* (no division by zero) */
+		ttot = 1;
 	thousandths = tfree * 1000 / ttot;		/* free */
 
 	if (thousandths >= 1000)

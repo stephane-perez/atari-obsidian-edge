@@ -282,7 +282,9 @@ short ffrom;
 int hdret = 0;
 long count, bytes_written, rc;
 long fsize = dtap->fsize;
-RUN *r1;
+long savewritten;
+short savenext;
+RUN *r1, *saverun;
 
 	if ((rc=Fopen(from,0)) < 0L) {
 		error(rc,OPEN,from);
@@ -299,6 +301,9 @@ RUN *r1;
 
 	memcpy(&currun,run,sizeof(RUN));		/* set up for rwabs_write() */
 	r1 = run;								/* remember for update_hdfat() */
+	saverun = run;							/* to give the space back if the file is dropped */
+	savenext = nextcluster;
+	savewritten = clusters_written;
 
 	for (bytes_written = 0; bytes_written < fsize; bytes_written += count) {
 		/*
@@ -313,6 +318,10 @@ RUN *r1;
 		if (file_read(ffrom,count,buf,from)) {
 			Fclose(ffrom);
 			myfdelete(curdir);
+			run = saverun;					/* the clusters written for this file are free again */
+			memcpy(&currun,run,sizeof(RUN));
+			nextcluster = savenext;
+			clusters_written = savewritten;
 			return 0;
 		}
 		if ((hdret=rwabs_write(buf,count)) < 0) {
@@ -335,7 +344,8 @@ PRIVATE char *alloc_copybuf(long *bufsize,long filesize)
 {
 char *iobuf;
 
-	for (*bufsize = max(filesize,dpb.bpc); *bufsize >= dpb.bpc; *bufsize /= 2) {
+	/* at most 16384 sectors at once: the sector count of a write is a 16-bit signed number */
+	for (*bufsize = min(max(filesize,dpb.bpc),16384L*dpb.bps); *bufsize >= dpb.bpc; *bufsize /= 2) {
 		*bufsize &= ~(dpb.bpc-1L);		/* ensure multiple of bpc for rwabs_write() */
 		if (iobuf=malloc(*bufsize))
 			return iobuf;

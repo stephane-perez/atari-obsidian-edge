@@ -11,6 +11,8 @@ User-visible changes are also summarised, in plain ASCII for the Atari, in
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-23
+
 ### Fixed
 
 Found by a review of the whole code (static analysis and reading):
@@ -100,6 +102,85 @@ Found by a review of the whole code (static analysis and reading):
   the file was saved, a long `Path` line when it was read (both copies of
   section.c). Medic's duplicate-name dialog: path cut to the 56
   characters of its string.
+
+- **Validation: "Create CRC file" never computed a CRC**: an operator
+  precedence error (`(valcode>>4)&0x0f == CRC`) made it a checksum, like
+  "Create Sum file". New files use a new method code (3, `CRC16`), a real
+  CRC; the files made before (method 2) keep being checked with the
+  checksum. A file that cannot be opened or read is no longer recorded
+  with the value 0 (and then validated as long as it stayed unreadable); an
+  incomplete validation file (disk full) is reported. Not run in Hatari.
+- **Optimize: read and write errors were ignored**: every
+  `must_read`/`must_write` result was dropped and the run ended with
+  "Optimization complete". They are counted, and a new alert (free string
+  79 `OP_IOERR_ALERT`) says that files may be damaged.
+- **Optimize: a folder that could not be read was marked as deleted** and
+  the run went on: its whole content became free space. The optimization
+  now stops, before anything has been written.
+- **Optimize: folders were written back during the scan**, with the new
+  cluster numbers of their entries, before the new FAT; a failure later in
+  the scan (memory, read error) left them pointing to the wrong places.
+  They are kept in memory and written when the whole scan has succeeded.
+  Checked in Hatari: Full Optimize and Compress Free Space give identical
+  files and a clean `fsck.fat`.
+- **Medic: the log `MEDIC_X.ERR` on the drive being tested** was written
+  through GEMDOS while Medic held its own copy of the FAT: the clusters of
+  the log, or the repairs, could be lost. In that case the log is kept in
+  memory and written at the end, after a media change. Checked in Hatari
+  (repair of a damaged entry with the log on the same drive, clean
+  `fsck.fat`).
+- Medic: Ctrl-C is ignored during a fix pass (directories and clusters are
+  written as the scan goes, the FAT at the end).
+- Medic, Optimize: a disk that could not be tested (no memory for the
+  FATs, bad boot sector) was returned as "OK", and Optimize went on.
+- Map Bad: of two consecutive bad clusters in a file, the second one stayed
+  in the chain; the size adjusted for the removed clusters was then
+  overwritten; no limit for a FAT chain that loops; a folder deeper than
+  20 levels overflowed `dirlist[]`; long-name (VFAT) entries were deleted
+  or filled with X by `val_bad()`.
+- Map Bad, write-read (destructive): the write buffer was not initialised
+  (the FATs and the root were first filled with the content of the heap,
+  and stayed so after Ctrl-C); the last sector of the root was not tested;
+  the new FAT had no media byte entries; the per-sector retest of the
+  control sectors wrote whole clusters at each sector.
+- **Obsidian Mirror: the mirror file is written to a temporary file**
+  (`MIRROR_X.$$$`) and the previous files are rotated when it is
+  complete. Before, on a full disk, the `.BAK` was deleted and the new
+  `.DAT` truncated; the second time, no good mirror was left. If there is
+  no room for a third file, the `.BAK` is given up. Not run at boot yet.
+- Save Disk Mirror: the sectors are read before the file is created (a
+  read error left an empty file in place of the previous mirror); an
+  incomplete file is deleted; the next drives are not saved after an error.
+- **Partition editor: Install, Rebuild, Save and Print check the table**
+  as it stands (`table_ok()`): rows added or removed since the last Recalc,
+  partitions that overlap, are not in ascending order or go past the end
+  of the disk are refused (new alert, free string 80 `PT_OVERLAP_ALERT`).
+  Only the free space computed by the last Recalc was tested.
+- **Partition editor: ICD/Supra disks.** The editor puts entries 5 to 12
+  after the fourth one (from `0x1F6`: over the bad sector list, the
+  checksum and the next sector), where ICD and Supra drivers expect them
+  at `0x156`. ICD mode with more than four partitions is refused (free
+  string 81 `PT_ICDMODE_ALERT`), and a disk that has ICD entries at
+  `0x156`, which the editor did not show, is refused (free string 82
+  `PT_ICDDISK_ALERT`).
+- Partition editor: Rebuild made a small file system in a partition of
+  more than 65535 logical sectors (16-bit wrap; now refused); with
+  logical sectors larger than 512 bytes the end of the root directory was
+  not cleared; "boot sector only" computed the FAT size for 2 sectors per
+  cluster when the partition has 1; the printed list numbers partitions
+  from 1 like the dialog.
+- Copy Drive Image: the two drives must have the same layout (sectors per
+  cluster, FAT and root sizes, FAT type), not only the same sector size
+  and number of clusters.
+- Copy Drive Defrag: files larger than 32767 sectors were written with a
+  sector count that overflowed 16 bits; the clusters of a file dropped
+  after a read error are used again.
+- File selector: a name longer than 12 characters (FreeMiNT, MagiC)
+  overflowed a 13-byte buffer; the path field of Preferences and of the
+  Mirror configuration could be written one byte too far; View File's
+  window title is bounded; no division by zero in the disk charts.
+- Obsidian Mirror: a directory date with a month above 12 read outside a
+  table.
 
 ## [0.2.0] - 2026-12-11
 

@@ -14,6 +14,7 @@
  *	Modified for Obsidian Edge (November 2026): Obsidian Mirror
  *
  *	Modified for Obsidian Edge (December 2026): Obsidian Mirror found under the name of any processor
+ *	Modified for Obsidian Edge (December 2026): no write past the path field
  */
 
 /*
@@ -240,7 +241,8 @@ short edit;
 					objc_xdsel(mirror,obj);
 			break;
 		case MIRSAVE:
-			if (check_path(tmirror->te_ptext) >= 0) {
+			if (((int)strlen(tmirror->te_ptext) < tmirror->te_txtlen-1 || tmirror->te_ptext[strlen(tmirror->te_ptext)-1] == '\\')	/* room for the '\' that check_path() adds */
+			 && (check_path(tmirror->te_ptext) >= 0)) {
 				makedir(tmirror->te_ptext);
 				save_mirror_prefs(&mprefs);
 				edit = -1;

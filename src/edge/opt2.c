@@ -20,6 +20,7 @@
  *	Modified for Obsidian Edge (November 2026): VFAT long file names
  *
  *	Modified for Obsidian Edge (November 2026): all end-of-chain values
+ *	Modified for Obsidian Edge (December 2026): hidden or read-only folders, labels with other attribute bits, full directories handled
  *		of cluster numbers with the end-of-chain and bad-cluster marks
  */
 
@@ -795,11 +796,11 @@ DIRENTRY *dirend;
 
 	curfile = (DIRENTRY *)dirlist[dirlevel].dirbuf;
 	if (dirlevel == 0) {
-		if (curfile->attr == FA_VOLUME)
+		if (is_volume(curfile))				/* as sort_root(): a label may have other bits ($28) */
 			curfile++;
 	} else curfile += 2;
 
-	for ( ; (curfile->attr == FA_SUBDIR) || is_lfn(curfile); curfile++) {	/* long names precede their entry */
+	for ( ; ((char *)curfile < (char *)end) && ((curfile->attr & FA_SUBDIR) || is_lfn(curfile)); curfile++) {	/* long names precede their entry */
 		if ((curfile->name[0] == DELETION_MARK) || is_lfn(curfile))
 			continue;
 		dirlevel++;
@@ -1477,11 +1478,11 @@ char *dirend;
 
 	curfile = (DIRENTRY *)dirlist[dirlevel].dirbuf;
 	if (dirlevel == 0) {
-		if (curfile->attr == FA_VOLUME)
+		if (is_volume(curfile))				/* as sort_root(): a label may have other bits ($28) */
 			curfile++;
 	} else curfile += 2;
 
-	for ( ; (curfile->attr == FA_SUBDIR) || is_lfn(curfile); curfile++) {	/* long names precede their entry */
+	for ( ; ((char *)curfile < (char *)end) && ((curfile->attr & FA_SUBDIR) || is_lfn(curfile)); curfile++) {	/* long names precede their entry */
 		if ((curfile->name[0] == DELETION_MARK) || is_lfn(curfile))
 			continue;
 		dirlevel++;

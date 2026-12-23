@@ -119,6 +119,8 @@ PRIVATE void udesel_all(void);
 PRIVATE void udo_child(DIRENTRY *f);
 PRIVATE short ufind(char *path,short sclus);
 PRIVATE int uload_dir(unsigned short sclus);
+PRIVATE int dir_chain_len(short sclus);
+PRIVATE void uload_root_after_error(void);
 PRIVATE int undelete_one_file(DIRENTRY *entry);
 PRIVATE int mirror_chain_ok(short start,int nclus);
 PRIVATE void update_barmask(char *str);
@@ -558,6 +560,39 @@ int i;
  *	load directory (root or otherwise) into memory, then build a table
  *	of DELENTRYs representing deleted and not-deleted entries
  */
+/*
+ *	number of clusters of a folder's chain, -1 if the chain is damaged
+ *	(free or invalid cluster, or a loop)
+ */
+PRIVATE int dir_chain_len(short sclus)
+{
+int ncl;
+short st;
+
+	if (!valid_cluster(sclus))
+		return -1;
+	for (ncl = 1, st = sclus; ncl <= dpb.cdata; ncl++) {
+		st = fat16[st];
+		if (st == (short)dpb.bitmask)
+			return ncl;
+		if (!valid_cluster(st))
+			return -1;
+	}
+
+	return -1;
+}
+
+/*
+ *	a folder could not be loaded: go back to the root
+ */
+PRIVATE void uload_root_after_error(void)
+{
+	uload_dir(0);
+	dirlevel = 0;
+	cstart = pstart = 0;
+	*((char *) undel[UDIR].ob_spec+3) = '\0';
+}
+
 PRIVATE int uload_dir(unsigned short sclus)
 {
 char *curpoint, *startpoint;
@@ -573,20 +608,17 @@ long offset;
 			error(dpb.rdb,MEMALLOC,"");
 			return -1;
 		}
-		if (log_read(dev,dpb.rds,1+2*dpb.spf,curdirbuf,DIR))
+		if (log_read(dev,dpb.rds,1+2*dpb.spf,curdirbuf,DIR)) {
+			free(curdirbuf);
+			curdirbuf = NULL;
 			return -1;
+		}
 		dirlevel = lastsel = topline = 0;
 		startpoint = curdirbuf;
 		endpoint = sort_root(curdirbuf,0);		/* don't remove deletions! */
 	} else {					/* all other directories */
-		st = sclus;
-		ncl = 1;
-		while (fat16[st] != dpb.bitmask) {
-			st = fat16[st];
-			if (!st)
-				return -1;
-			ncl++;
-		}
+		if ((ncl=dir_chain_len(sclus)) < 0)
+			return -1;
 		if ((curdirbuf=calloc(ncl,dpb.bpc)) == NULL) {
 			error(ncl*dpb.bpc,MEMALLOC,"");
 			return -1;
@@ -666,18 +698,21 @@ char *lastslash;
 		cstart = 0;
 		*((char *) undel[UDIR].ob_spec+3) = '\0';
 	} else {
-		uload_dir(pstart);			//rfb: need to test rc!!
-		cstart = pstart;
-		d = (DIRENTRY *) (curdirbuf + sizeof(DIRENTRY));
-		pstart = get_word((char *)&d->start);
-		strcpy(str, undel[UDIR].ob_spec);
-		len = strlen(str);
-		if (str[len - 1] == '\\') {
-			str[len - 1] = '\0';
+		if (uload_dir(pstart) < 0) {
+			uload_root_after_error();
+		} else {
+			cstart = pstart;
+			d = (DIRENTRY *) (curdirbuf + sizeof(DIRENTRY));
+			pstart = get_word((char *)&d->start);
+			strcpy(str, undel[UDIR].ob_spec);
+			len = strlen(str);
+			if (str[len - 1] == '\\') {
+				str[len - 1] = '\0';
+			}
+			lastslash = rindex(str, '\\');
+			*(lastslash + 1) = '\0';
+			strcpy(undel[UDIR].ob_spec, str);
 		}
-		lastslash = rindex(str, '\\');
-		*(lastslash + 1) = '\0';
-		strcpy(undel[UDIR].ob_spec, str);
 	}
 	load_ulines(tlines[dirlevel]);
 	udesel_all();
@@ -695,6 +730,8 @@ char str[MAX_PATHNAME];
 char sname[MAX_FILENAME];
 short sstart;
 
+	if (dirlevel+1 >= MAX_DIR_DEPTH)		/* tlines[] is full */
+		return;
 	get_uinfo(f);
 	sstart = finfo.start;
 	strcpy(sname,finfo.name);
@@ -717,7 +754,8 @@ short sstart;
 	strcpy(str,undel[UDIR].ob_spec);
 	strcat(str,sname);
 	strcat(str,"\\");
-	strncpy(undel[UDIR].ob_spec,str,72);					//MAGNUM
+	str[72] = '\0';						/* strncpy() alone left no terminator */
+	strcpy(undel[UDIR].ob_spec,str);
 	redraw_object(undel,UDIR);
 	redraw_xobject(undel,UBARBACK);
 	redraw_object(undel,UDROP);
@@ -811,7 +849,10 @@ DIRENTRY *d;
 			redraw_xobject(undel,FINDNEXT);
 		}
 		cstart = clus;			/* this works for the special 0 (root) case too! */
-		uload_dir(clus);		//rfb: need to test rc!!
+		if (uload_dir(clus) < 0) {
+			uload_root_after_error();
+			clus = 0;
+		}
 		if (clus > 0) {
 			d = (DIRENTRY *) (curdirbuf + sizeof(DIRENTRY));
 			pstart = get_word((char *)&d->start);
@@ -859,17 +900,11 @@ short ret = -1;
 		}
 		endp = sort_root(dirlist[0].dirbuf,0);		/* don't remove deletions! */
 	} else {						/* other directories */
+		if (fdirlevel+1 >= MAX_DIR_DEPTH)		/* dirlist[] is full */
+			return -1;
+		if ((ncl=dir_chain_len(sclus)) < 0)
+			return -1;
 		fdirlevel++;
-		st = sclus;
-		ncl = 1;
-		while (fat16[st] != dpb.bitmask) {
-			st = fat16[st];
-			if (!st) {
-				fdirlevel--;
-				return -1;
-			}
-			ncl++;
-		}
 		if ((dirlist[fdirlevel].dirbuf=calloc(ncl,dpb.bpc)) == NULL) {
 			fdirlevel--;
 			error(ncl*dpb.bpc,MEMALLOC,"");
@@ -899,7 +934,8 @@ short ret = -1;
 			if (wildc(finfo.name,ssearch)) {
 				nfound++;
 				if (nfound > nskip) {
-					strcpy(undel[UDIR].ob_spec,path);
+					strncpy(undel[UDIR].ob_spec,path,72);
+					*((char *)undel[UDIR].ob_spec+72) = '\0';
 					findoff = curpoint - dirlist[fdirlevel].dirbuf;	/* remember for caller */
 					ret = sclus;
 					foundl = fdirlevel;

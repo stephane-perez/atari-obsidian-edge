@@ -16,6 +16,21 @@ Since v0.1.3
     - Copy Drive Image stops if the root directory cannot be copied
     - Restore Disk Mirror: error message if the file is not found
     - Partition editor: no write outside the table with no partition
+    - Medic, Optimize, Mirror: a volume label written by a PC (label
+      + archive) made every folder be taken for a file: false lost
+      clusters in Medic, data at risk with Fix or Optimize
+    - Optimize, Mirror: hidden or read-only folders were taken for
+      files
+    - Copy Drive Defrag under FreeMiNT: the copy had corrupted ".."
+      entries (folders got a size)
+    - Copy Drive Defrag: folders with many sub-folders
+    - Partitions with more than one reserved sector are refused
+    - Medic: freeing lost clusters cleared the first two FAT entries
+    - Map Bad (read-write-read): no write after a failed read
+    - Restore Disk Mirror and Un-Zero check the file against the drive
+    - Undelete: several cases that linked wrong clusters or crashed
+    - Obsidian Mirror: false "disk errors" with long file names, hang
+      on a damaged FAT, FAT difference not reported
 
 v0.1.3 (December 2026)
 ----------------------

@@ -24,6 +24,46 @@ Found by a review of the whole code (static analysis and reading):
   size came from an unset DTA when the file was not found (info.c).
 - Partition editor: `complete_part_table()` wrote before the start of the
   partition table when there was no partition (part1.c).
+- **Medic, Optimize, Obsidian Mirror: a volume label with another
+  attribute bit** (`$28`, label + archive, as PCs write it) stopped the
+  scan of the root: every folder was taken for a file. Medic reported the
+  content of all folders as lost clusters (and freed them with Fix),
+  Optimize did not relocate it. The label is now tested with
+  `is_volume()` as in `sort_root()`. Checked in Hatari: 577 false lost
+  clusters before, none after.
+- **Optimize, Obsidian Mirror: folders with another attribute bit**
+  (hidden, read-only, system, archive) were taken for files (`attr ==
+  FA_SUBDIR`; Medic had been fixed in 2.54): their content was not entered
+  in the new FAT and could be overwritten.
+- **Copy Drive Defrag under FreeMiNT** (test 2.10): FreeMiNT returns a
+  size for folders, which was copied into the folder's entry and its `.`
+  and `..` entries; Medic then reported `..` of each folder of the root
+  (cluster 0 with a size) as a corrupted entry. Folders now get a size
+  of 0. Not verified under FreeMiNT; the same Medic error was reproduced
+  in Hatari by giving a `..` entry a size.
+- Copy Drive Defrag: the cluster added to a folder with many sub-folders
+  was not marked as the end of the chain (`mydcreate()`).
+- Partitions with more than one reserved sector are refused: every
+  function reads FAT #1 at sector 1 and the root after the two FATs.
+- Medic: freeing lost clusters zeroed the FAT entries 0 and 1 (media
+  byte) and never freed the last two clusters (`discard_lost_clusters()`).
+- Medic, Optimize, Mirror: the folder loop could run past the end of a
+  directory completely filled with folders.
+- Map Bad, read-write-read: a cluster that could not be read was
+  overwritten with the content of the buffer.
+- Restore Disk Mirror / Un-Zero: the file is checked (size, layout) and
+  compared with the layout of the target drive before anything is written
+  (new alert, free string 78 `DI_LAYOUT_ALERT`); write errors are reported.
+- Undelete: clusters beyond the last one are never linked; the chain of
+  the Mirror FAT is validated, with one rule for the display and for the
+  recovery; an empty file gets no cluster; a folder whose first cluster is
+  in use is refused; a Mirror file of another drive is not used; damaged
+  folder chains, trees deeper than 20 levels and read errors while
+  changing folder no longer crash or hang.
+- Obsidian Mirror: boot sectors refused by `load_mybpb()` were accepted
+  (wrong return value), a file chain with a loop hung the boot, long-name
+  entries were checked as files (false "disk errors"), a FAT #1 / FAT #2
+  difference was not reported.
 
 ## [0.2.0] - 2026-12-11
 

@@ -19,6 +19,7 @@
  *	Modified for Obsidian Edge (December 2026): Copy Drive Defrag keeps names to 8.3, upper case
  *
  *	Modified for Obsidian Edge (December 2026): folders skipped in the file pass, destination locked (FreeMiNT)
+ *	Modified for Obsidian Edge (December 2026): folders get a size of 0 (FreeMiNT returns one), folder extension cluster ends the chain
  */
 
 /*
@@ -583,7 +584,13 @@ DIRENTRY dir;
 	dir.attr = (dtap->fattr) & ~FA_ARCHIVE;
 	putword(&dir.time,dtap->ftime);
 	putword(&dir.date,dtap->fdate);
-	putlong(&dir.size,dtap->fsize);
+	/*
+	 *	a folder has no size on disk.  TOS returns 0 for it; FreeMiNT
+	 *	returns a size, which went into the folder's entry and into its
+	 *	'.' and '..' entries: Medic then reported '..' of every folder
+	 *	of the root (cluster 0 with a size) as a corrupted entry
+	 */
+	putlong(&dir.size,(dtap->fattr&FA_SUBDIR)?0L:dtap->fsize);
 	if (!(dtap->fattr&FA_SUBDIR) && (dtap->fsize == 0L))	/* zero-length files have no cluster */
 		cluster = 0;
 	putword(&dir.start,cluster);
@@ -619,6 +626,7 @@ DIRLIST *tempd;
 		tempd->offset = 0;
 		tempd->firstcluster = nextcluster;
 		tempd->xtradir = NULL;
+		fat16[nextcluster] = dpb.bitmask;	/* as in copydir(): the new cluster ends the chain */
 		calc_nextcluster();
 	}
 

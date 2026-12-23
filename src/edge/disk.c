@@ -25,6 +25,7 @@
  *
  *	Modified for Obsidian Edge (December 2026): destination locked during Copy Drive Image (FreeMiNT)
  *	Modified for Obsidian Edge (December 2026): Copy Drive Image stops when the root directory cannot be copied
+ *	Modified for Obsidian Edge (December 2026): partitions with more than one reserved sector refused
  */
 
 /*
@@ -320,6 +321,8 @@ long maxclus, ncdata;
 		mybpb->nhide = 0;					/* silently fix */
 
 	mybpb->nres = get_word(buf + 14);		/* number reserved */
+	if (mybpb->nres != 1)					/* every function reads FAT #1 at sector 1, */
+		return -1;							/* the root at 1+2*spf: refuse other layouts */
 	mybpb->firstd = (mybpb->nfat*mybpb->spf) + mybpb->rds + mybpb->nres;
 
 	if (doing_opt) {

@@ -29,6 +29,7 @@
  *	Modified for Obsidian Edge (December 2026): folders whose FAT chain loops no longer hang the test;
  *
  *	Modified for Obsidian Edge (December 2026): include paths of the src/ layout
+ *	Modified for Obsidian Edge (December 2026): fixes shared with medic1.c and opt2.c (labels, folders with other attribute bits, long names, FAT loops), refused boot sectors really refused
  *	an invalid folder entry no longer frees a cluster of another folder
  *		of cluster numbers with the end-of-chain and bad-cluster marks
  */
@@ -498,7 +499,8 @@ char *fat1, *fat2;
 	dirlevel = 0;
 	memset(&dirlist[0],0x00,MAX_DIR_DEPTH*sizeof(DIRLIST));
 	for (n = 0; n < NERRTYPE; n++)
-		errcnt[n] = 0;
+		if (n != FATERR)				/* set above: it used to be wiped here */
+			errcnt[n] = 0;
 
 	test_loop(0,NULL);
 	if (!bailout)			/* if we've bailed out, there WILL be "lost clusters" ... */
@@ -745,11 +747,17 @@ long maxclus, ncdata;
 	mybpb->nres = get_word(buff + 14);		/* number reserved */
 	mybpb->firstd = (mybpb->nfat*mybpb->spf) + mybpb->rds + mybpb->nres;
 
+	/*
+	 *	this copy of load_mybpb() returns 0 for an error (these two tests
+	 *	returned -1, which the caller took for a success)
+	 */
 	if (mybpb->spc <= 0)
-		return -1;
+		return 0;
+	if (mybpb->nres != 1)					/* FATs and root are read at fixed sectors */
+		return 0;
 	ncdata = (mybpb->tsec-mybpb->firstd) / mybpb->spc;
 	if ((ncdata < 0) || (ncdata > MAX_DATA_CLUSTERS))
-		return -1;							/* cluster numbers are shorts */
+		return 0;							/* cluster numbers are shorts */
 	mybpb->cdata = (short)ncdata;
 
 	mybpb->bpf = (long)mybpb->spf * mybpb->bps;
@@ -996,7 +1004,7 @@ long size;
 
 	if (i > dpb.cdata) {	/* loop in FAT? */
 		errcnt[BADFAT]++;
-		rc = -1;
+		return -1;			/* as medic1.c: do_block() would never end */
 	}
 
 	if (i != nclus) {		/* mismatched file length */
@@ -1112,11 +1120,11 @@ char dname[MAX_FILENAME];
 
 	curfile = (DIRENTRY *) dirlist[dirlevel].dirbuf;
 	if (dirlevel == 0) {
-		if (curfile->attr == FA_VOLUME)
+		if (is_volume(curfile))				/* as sort_root(): a label may have other bits ($28) */
 			curfile++;
 	} else curfile += 2;
 
-	for ( ; (curfile->attr == FA_SUBDIR) || is_lfn(curfile); curfile++) {	/* long names precede their entry */
+	for ( ; ((void *)curfile < (void *)enddir) && ((curfile->attr & FA_SUBDIR) || is_lfn(curfile)); curfile++) {	/* long names precede their entry */
 		if ((curfile->name[0] == DELETION_MARK) || is_lfn(curfile))
 			continue;
 		if (dirlevel+1 >= MAX_DIR_DEPTH)	/* too deep for dirlist[]: not checked */
@@ -1214,7 +1222,7 @@ char dname[MAX_FILENAME];
 	}
 
 	while ((void *) curfile < (void *) enddir) {
-		if (curfile->name[0] != DELETION_MARK) {
+		if ((curfile->name[0] != DELETION_MARK) && !is_lfn(curfile)) {	/* as medic1.c */
 			if (check_fat(curfile) < 0) {
 				curfile->name[0] = DELETION_MARK;
 			}

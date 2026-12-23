@@ -31,6 +31,7 @@
  *	Modified for Obsidian Edge (December 2026): buffered writing of the log
  *
  *	Modified for Obsidian Edge (December 2026): folders whose FAT chain loops no longer hang Medic;
+ *	Modified for Obsidian Edge (December 2026): labels with other attribute bits, full directories, lost clusters freed at the right index, no write after a failed read (Map Bad)
  *	an invalid folder entry no longer frees a cluster of another folder
  */
 
@@ -661,11 +662,11 @@ char pathout[MAX_ERRFILEMSGSIZE];
 
 	curfile = (DIRENTRY *)dirlist[dirlevel].dirbuf;
 	if (dirlevel == 0) {
-		if (curfile->attr == FA_VOLUME)
+		if (is_volume(curfile))				/* as sort_root(): a label may have other bits ($28) */
 			curfile++;
 	} else curfile += 2;
 
-	for ( ; (curfile->attr & FA_SUBDIR) || is_lfn(curfile); curfile++) {	/* long names precede their entry */
+	for ( ; ((char *)curfile < (char *)enddir) && ((curfile->attr & FA_SUBDIR) || is_lfn(curfile)); curfile++) {	/* long names precede their entry */
 		if ((curfile->name[0] == DELETION_MARK) || is_lfn(curfile))
 			continue;
 		errflag = 0;
@@ -1470,9 +1471,13 @@ PRIVATE int discard_lost_clusters(unsigned short *f16,unsigned short *tfat)
 {
 int count, i;
 
-	for (i = 2, count = 0; i < dpb.maxc; i++, tfat++, f16++) {
-		if ((*tfat != 0) && (*tfat != 1) && (*tfat != dpb.badmask)) {
-			*f16 = 0;
+	/*
+	 *	the pointers used to start at entry 0 while i started at 2: the
+	 *	entries 0 and 1 (media byte) were zeroed, the last two never freed
+	 */
+	for (i = 2, count = 0; i < dpb.maxc; i++) {
+		if ((tfat[i] != 0) && (tfat[i] != 1) && (tfat[i] != dpb.badmask)) {
+			f16[i] = 0;
 			count++;
 		}
 	}
@@ -1922,14 +1927,14 @@ char *temp;
 	curfile = (DIRENTRY *)dirlist[dirlevel].dirbuf;
 
 	if (dirlevel == 0) {
-		if (curfile->attr == FA_VOLUME)
+		if (is_volume(curfile))				/* as sort_root(): a label may have other bits ($28) */
 			curfile++;
 	} else curfile += 2;
 
 	/*
 	 *	process subdirectories (they have been sorted in-memory to start of dir)
 	 */
-	for ( ; (curfile->attr & FA_SUBDIR) || is_lfn(curfile); curfile++) {	/* long names precede their entry */
+	for ( ; ((char *)curfile < (char *)enddir) && ((curfile->attr & FA_SUBDIR) || is_lfn(curfile)); curfile++) {	/* long names precede their entry */
 		if ((curfile->name[0] == DELETION_MARK) || is_lfn(curfile))
 			continue;
 		/*
@@ -2340,14 +2345,16 @@ short nerr;
 		nerr = 0;
 		if (get_key() < 0)
 			return -1;
-		if (read_no_retry(dev,dpb.spc,secloc+nsec,ptr1) < 0)
-			nerr++;
-		if (write_no_retry(dev,dpb.spc,secloc+nsec,ptr1) < 0)
-			nerr++;
-		if (read_no_retry(dev,dpb.spc,secloc+nsec,ptr2) < 0)
-			nerr++;
-		if (compare_memory(ptr1,ptr2,dpb.bpc))
-			nerr++;
+		if (read_no_retry(dev,dpb.spc,secloc+nsec,ptr1) < 0) {
+			nerr++;						/* never write back what was not read */
+		} else {
+			if (write_no_retry(dev,dpb.spc,secloc+nsec,ptr1) < 0)
+				nerr++;
+			if (read_no_retry(dev,dpb.spc,secloc+nsec,ptr2) < 0)
+				nerr++;
+			else if (compare_memory(ptr1,ptr2,dpb.bpc))
+				nerr++;
+		}
 		curclus = clus + (nsec / dpb.spc);
 
 		if (nerr == 0) {

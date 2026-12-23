@@ -54,9 +54,9 @@ with GCC (`m68k-atari-mint`) and libcmini. See `README.md` (layout: `src/edge`, 
 - Directory walks: test folders with `attr & FA_SUBDIR` (never `==`), the
   label with `is_volume()`, and stop at the end of the buffer. FreeMiNT
   returns a size for folders in the DTA (`Fsfirst`): a folder entry, `.` and
-  `..` always get size 0. A code review of December 2026 (list of what was
-  fixed in `CHANGELOG.md`, what is left in the issue "Code review") found
-  most bugs in code paths for disks written by other systems.
+  `..` always get size 0. A code review of December 2026 (what was fixed
+  is in `CHANGELOG.md`) found most bugs in code paths for disks written by
+  other systems.
 - Lattice `fopen(..., "ra")` removed CRs; the GCC libraries do not.
 
 ## Processors

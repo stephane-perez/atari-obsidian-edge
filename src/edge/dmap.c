@@ -23,6 +23,7 @@
  *	Modified for Obsidian Edge (November 2026): all end-of-chain values
  *
  *	Modified for Obsidian Edge (December 2026): Frag Map: folder loops and depth,
+ *	Modified for Obsidian Edge (December 2026): Wipe goes on after a write error; label with other attribute bits kept
  *	Continue/Abort on memory errors, Esc interrupts
  *		of cluster numbers with the end-of-chain and bad-cluster marks
  */
@@ -61,6 +62,7 @@
  *	version 2.57 (january/2017)		roger burrows
  *		prepare for public release
  */
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <aes.h>
@@ -861,12 +863,12 @@ char path[MAX_PATHNAME];
 	 *	make sure we don't save the Unzero info on the drive
 	 *	that we're about to Zero ...
 	 */
-	if (opt.filepath[0] == dev+'A') {
+	if (toupper(opt.filepath[0]) == dev+'A') {
 		xform_alert(1,ZR_WRONG_DRIVE);
 		while(TRUE) {
 			if (get_path(path,opt.filepath,MIRROR_MASK,text[DINFO_FSEL_SAVE].ob_spec) == 0)
 				return;										/* she gave up */
-			if (path[0] != dev+'A')							/* good choice! */
+			if (toupper(path[0]) != dev+'A')				/* good choice! */
 				break;
 			xform_alert(1,FI_INVPATH_ALERT);
 		}
@@ -970,7 +972,7 @@ DIRENTRY label = { 0x00 };
 			return -1;
 		}
 		for (p = root; p < root + dpb.rdb; p += sizeof(DIRENTRY)) {
-			if (((DIRENTRY *)p)->attr == FA_VOLUME) {
+			if (is_volume(p) && (*p != 0) && ((unsigned char)*p != DELETION_MARK)) {	/* a label may have the archive bit */
 				memcpy(&label,p,sizeof(DIRENTRY));
 				break;							/* always use first label if > 1 */
 			}
@@ -995,6 +997,7 @@ DIRENTRY label = { 0x00 };
 PRIVATE int zero_data()
 {
 short nout, ndo, nclus;
+int i, failed = 0;
 char *readbuf = NULL;
 
 	nclus = allocate_max_units(1,dpb.bpc,&readbuf);
@@ -1008,8 +1011,13 @@ char *readbuf = NULL;
 	for (nout = 2; nout < dpb.maxc; nout += ndo) {
 		ndo = min(dpb.maxc-nout,nclus);
 		if (log_write(dev,ndo*dpb.spc,logsector(nout),readbuf,HARDDISK)) {
-			free(readbuf);
-			return -1;
+			/*
+			 *	the wipe used to stop at the first error, leaving all
+			 *	the following data in place: go on cluster by cluster
+			 */
+			failed = -1;
+			for (i = 0; i < ndo; i++)
+				write_no_retry(dev,dpb.spc,logsector(nout+i),readbuf);
 		}
 		update_bar(nout+ndo);
 	}
@@ -1018,7 +1026,7 @@ char *readbuf = NULL;
 	ring_bell();
 
 	free(readbuf);
-	return 0;
+	return failed;
 }
 
 /*

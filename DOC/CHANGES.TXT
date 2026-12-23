@@ -5,6 +5,19 @@ Obsidian Edge is a fork of Diamond Edge v2.57.  This is a summary of
 the changes compared to Diamond Edge v2.57; for details, see the git
 history: https://github.com/stephane-perez/atari-obsidian-edge
 
+v0.2.2 (December 2026)
+----------------------
+  . Last fixes from the review of the code:
+    - Medic: crossed FAT chains are repaired with any free space (only
+      the space at the end of the partition was used); a folder entry
+      without a first cluster is reported and removed
+    - Optimize reserves its memory before it writes anything
+    - Partition editor: safer write order, Split and Max fixes
+    - Wipe goes on after a write error; Zero and Wipe keep a volume
+      label written by a PC
+    - An empty EDGE.INF or DMIRROR.INF can be saved again
+    - Ctrl-C during a Ctrl-S pause is no longer lost
+
 v0.2.1 (December 2026)
 ----------------------
   . Fixes from a review of the whole code:

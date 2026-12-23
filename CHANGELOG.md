@@ -11,6 +11,58 @@ User-visible changes are also summarised, in plain ASCII for the Atari, in
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-23
+
+### Fixed
+
+Last items of the code review:
+
+- **Medic: a FAT chain collision could only be repaired with free space
+  after the last used cluster** (`fix_collision()`): with a file at the
+  very end of the partition the repair failed whatever the free space.
+  Any free cluster is used now, the end of the partition first; the walk
+  is bounded. Checked in Hatari (crossed chains on a floppy: repaired,
+  second pass and `fsck.fat` clean).
+- **Medic: a folder entry with first cluster 0** (or any invalid cluster)
+  made the scan read FAT entry 0, overwrite it and load sectors from before
+  the data area. It is reported as an invalid directory and removed by the
+  fix. Checked in Hatari.
+- Medic: the "needs writing" flag of a folder stayed set for the folders
+  that followed (rewritten for nothing); the duplicate-name check took a
+  label with the archive bit for a file.
+- **Optimize: the buffer used to move the data was allocated after the
+  folders and (in most cases) the new FAT had been written**: without
+  memory at that point the FAT no longer matched the data. Its minimum
+  size is reserved before the first write.
+- Partition editor: the extended root sectors are written before physical
+  sector 0 (a failed write left sector 0 pointing to sectors not written);
+  removing an empty row left a second copy of the last partitions at the
+  end of the table; Split with too many partitions for the disk gave sizes
+  of 0; Max no longer keeps a last partition under 1 MB.
+- Wipe: a write error stopped the wipe, leaving all the following data in
+  place; it now goes on cluster by cluster and reports the failure at the
+  end. Zero/Wipe "keep label": a label with the archive bit was lost.
+  Zero: the test "mirror file on the drive being zeroed" was case
+  sensitive.
+- Undelete: the garbage test looked at bytes 0 to 9 of the name instead of
+  1 to 10.
+- An empty `EDGE.INF` or `DMIRROR.INF` could never be saved again.
+- Ctrl-C typed during a Ctrl-S pause was lost; a menu title could stay
+  highlighted when the main window was not on top; the SCSI device
+  selection looked at one object too many.
+- Obsidian Mirror: the DataLite sector count is applied after the cluster
+  count, as in Edge.
+
+### Notes
+
+- Test 5.6 ("Ignore Illegal Names" seemed to have no effect) is not a
+  bug: the option accepts control characters and characters above 127
+  (accented letters) in names; `* / : ? \ |` are refused in both cases.
+  Checked in Hatari: a name with `*` gives "Illegal filename 1" without
+  the option and "Bad directory entries 1" with it (replaced by X in both
+  cases); a name with an accented letter gives "Illegal filename 1"
+  without the option and no problem with it.
+
 ## [0.2.1] - 2026-12-23
 
 ### Fixed

@@ -681,11 +681,26 @@ char pathout[MAX_ERRFILEMSGSIZE];
 			toodeep = 1;					/* its clusters are not lost clusters */
 			continue;
 		}
-		dirlevel++;
+		needtowrite = 0;					/* (it stayed set for the next folders, rewritten for nothing) */
 		st = dirstart = get_word((char *)&curfile->start);
+		if (!valid_cluster(st)) {
+			/*
+			 *	a folder without a valid first cluster (0 passes the test
+			 *	of val_direntries()): the walk below read the FAT entry 0,
+			 *	overwrote it, and loaded data sectors before cluster 2
+			 */
+			errcnt[BADDIR]++;
+			get_name(curfile,dname);
+			write_errfile("%s%s %s\n",pathin,dname,text[MEDLOG_BADDIR_VC].ob_spec);
+			if (fix)
+				mustwrite = 1;
+			curfile->name[0] = DELETION_MARK;
+			continue;
+		}
+		dirlevel++;
 		ncl = 1;
 
-		if (valid_cluster(st) && ((sc=chain_loop_end(st)) != 0)) {	/* the chain loops */
+		if ((sc=chain_loop_end(st)) != 0) {	/* the chain loops */
 			errcnt[BADDIR]++;
 			get_name(curfile,dname);
 			write_errfile("%s%s %s\n",pathin,dname,text[MEDLOG_BADDIR_VC].ob_spec);
@@ -1088,9 +1103,9 @@ char *valid;
 		/*
 		 *	check for duplicate filenames
 		 */
-		if (dir->attr != FA_VOLUME) {
+		if (!is_volume(dir)) {				/* (a label may have the archive bit) */
 			for (sdir = dirstart; (void *) sdir < (void *) dir; sdir++) {
-				if ((sdir->attr == FA_VOLUME) || is_lfn(sdir) || (sdir->name[0] == DELETION_MARK))
+				if (is_volume(sdir) || is_lfn(sdir) || (sdir->name[0] == DELETION_MARK))
 					continue;
 				if (memcmp(sdir->name,dir->name,NAME_LENGTH) == 0) {
 					duperr = 1;
@@ -1274,20 +1289,41 @@ char dname[MAX_FILENAME];
  *		fixstart	the first collision cluster
  *		prev		the last non-collision cluster
  */
+/*
+ *	next free cluster from 'from' on, wrapping to the start; 0 if none
+ */
+PRIVATE int free_cluster(int from)
+{
+int i, n;
+
+	if ((from < 2) || (from >= dpb.maxc))
+		from = 2;
+	for (i = from, n = dpb.maxc - 2; n > 0; n--) {
+		if (fat16[i] == 0)
+			return i;
+		if (++i >= dpb.maxc)
+			i = 2;
+	}
+
+	return 0;
+}
+
 PRIVATE int fix_collision(DIRENTRY *file,short start,short fixstart,short prev)
 {
-int st, i;
-unsigned short lastused, nextfree;
+int st, i, n;
+int lastused, cur, next;
 char *buf;
 
 	/*
-	 *	find start of contiguous free sectors at end of partition
+	 *	the copy goes to the free space at the end of the partition, then
+	 *	to any other free cluster.  (Only the space after the last used
+	 *	cluster was used: with a file at the very end of the partition the
+	 *	collision could not be repaired, whatever the free space.)
 	 */
-	for (i = 2, lastused = dpb.maxc; i < dpb.maxc; i++)
+	for (i = 2, lastused = 1; i < dpb.maxc; i++)
 		if (fat16[i])
 			lastused = i;
-	nextfree = lastused + 1;
-	if ((int)nextfree >= (int)dpb.maxc)			/* there *is* no space at the end ... */
+	if ((cur=free_cluster(lastused+1)) == 0)	/* the disk is full */
 		return -1;
 
 	if ((buf=malloc(dpb.bpc)) == NULL) {
@@ -1304,27 +1340,27 @@ char *buf;
 	 *	is fairly unlikely, and the files may be fubar anyway, we won't sweat it ...
 	 */
 	if (start == fixstart)
-		putword(&file->start,nextfree);
-	else fat16[prev] = nextfree;
+		putword(&file->start,cur);
+	else fat16[prev] = cur;
 
 	/*
 	 *	copy clusters from chain starting at 'fixstart' to free space
 	 */
-	for (st = fixstart; ; nextfree++) {
+	for (st = fixstart, n = 0; ; cur = next) {
+		fat16[cur] = dpb.bitmask;			/* in use from now on, and the end so far */
 		if (log_read(dev,dpb.spc,logsector(st),buf,FILEERR))
 			break;
-		if (log_write(dev,dpb.spc,logsector(nextfree),buf,FILEERR))
+		if (log_write(dev,dpb.spc,logsector(cur),buf,FILEERR))
 			break;
 		st = fat16[st];
 		if (st == dpb.bitmask)
 			break;
-		if (!valid_cluster(st))
+		if (!valid_cluster(st) || (++n > dpb.cdata))	/* damaged chain, or a loop */
 			break;
-		if (nextfree >= dpb.maxc-1)
+		if ((next=free_cluster(cur+1)) == 0)	/* no room for the rest */
 			break;
-		fat16[nextfree] = nextfree + 1;
+		fat16[cur] = next;
 	}
-	fat16[nextfree] = dpb.bitmask;
 
 	free(buf);
 	return 0;

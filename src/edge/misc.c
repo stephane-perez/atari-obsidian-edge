@@ -17,6 +17,7 @@
  *	Modified for Obsidian Edge (December 2026): source drive enabled again when the copy is cancelled
  *	Modified for Obsidian Edge (December 2026): lock_drive()/unlock_drive() (FreeMiNT Dlock)
  *	Modified for Obsidian Edge (December 2026): long path cut in the duplicate name dialog
+ *	Modified for Obsidian Edge (December 2026): Ctrl-C during a Ctrl-S pause
  */
 
 /*
@@ -533,8 +534,10 @@ short dummy;
 		if ((kr & 0xff) == 3)					//MAGNUM	control-c
 			return -1;
 		if ((kr & 0xff) == 19) {				//MAGNUM	control-q
-			while (get_key() > 0)
+			while ((which=get_key()) > 0)
 				;
+			if (which < 0)						/* control-c during the pause was lost */
+				return -1;
 		} else if ((kr & 0xff) == 17) {			//MAGNUM	control-s
 			return 0;
 		}

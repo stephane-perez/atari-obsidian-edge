@@ -208,7 +208,7 @@ int rc;
 
 	/* handle output file */
 
-	if (stat(filename,&statbuf)) {			/* if file doesn't exist, */
+	if (stat(filename,&statbuf) || (statbuf.st_size == 0)) {	/* if file doesn't exist (or is empty: it could never be saved again), */
 		if (open_file(filename,mode) < 0)
 			return CANT_CREATE_OUTPUT;
 		return write_line(header);			/* create section */

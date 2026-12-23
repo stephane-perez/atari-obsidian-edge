@@ -1440,6 +1440,11 @@ long totsize, psize, pstart;
 		xform_alert(1,PT_NUMPART_ALERT,MAX_PARTITIONS);
 		return 1;
 	}
+	/* too many partitions for this disk: they got a size of 0 or less */
+	if ((scsi.size - calc_pstart(numpart)) / numpart < MIN_PARTSIZE) {
+		xform_alert(1,PT_SPCERR_ALERT);
+		return 1;
+	}
 	npart = numpart;
 
 	memset(&scsi.part[0],0x00,MAX_PARTITIONS*sizeof(PART));
@@ -1517,6 +1522,22 @@ PART *p;
 	for (i = 0, p = &scsi.part[0]; i < npart; i++, p++)
 		p->size = msize;
 	complete_part_table(pstart);
+
+	/*
+	 *	a last partition of less than 1 MB is not kept (the dialog would
+	 *	round it up to 1 MB, past the end of the disk): that space stays free
+	 */
+	if ((npart > 1) && (scsi.part[npart-1].size < MIN_PARTSIZE)) {
+		npart--;
+		memset(&scsi.part[0],0x00,MAX_PARTITIONS*sizeof(PART));
+		memset(&xgminfo,0x00,sizeof(xgminfo));
+		pstart = calc_pstart(npart);
+		for (i = 0, p = &scsi.part[0]; i < npart; i++, p++)
+			p->size = msize;
+		complete_part_table(pstart);
+		if (scsi.part[npart-1].size > msize)
+			scsi.part[npart-1].size = msize;
+	}
 
 	update_avail();
 	return 0;
@@ -1712,6 +1733,8 @@ char str[5];
 			if (j >= MAX_PARTITIONS)				/* trailing empty slots, not a hole */
 				break;
 			memmove(start,end,(MAX_PARTITIONS-j)*sizeof(PART));
+			/* the slots freed at the end kept a second copy of the last partitions */
+			memset(&scsi.part[MAX_PARTITIONS-(j-i)],0x00,(j-i)*sizeof(PART));
 		}
 	}
 }
@@ -2205,7 +2228,6 @@ PART *p;
 /*******************************************************************/
 PRIVATE int write_scsi_info(short id,short lun)
 {
-long offset;
 int i, n, error;
 long max_partsize_gem, max_partsize_bgm;
 PART *part;
@@ -2277,8 +2299,13 @@ PART *part;
 			return -1;
 	}
 
-	for (i = 0, offset = 0L; i < scsi.numrootsec; i++, offset += PHYSICAL_SECSIZE)
-		if (phys_write(id,lun,1,scsi.secnum[i],scsi.newbuf+offset) != 0)
+	/*
+	 *	the extended root sectors first, physical sector 0 last: if a write
+	 *	fails, sector 0 still holds the previous table (it was written
+	 *	first, and then pointed to sectors that had not been written)
+	 */
+	for (i = scsi.numrootsec-1; i >= 0; i--)
+		if (phys_write(id,lun,1,scsi.secnum[i],scsi.newbuf+(long)i*PHYSICAL_SECSIZE) != 0)
 			return scsi_op_failed(id,lun);
 
 	return 0;

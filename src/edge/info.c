@@ -472,7 +472,7 @@ PRIVATE long idlun(int startobj)
 int i, id, lun;
 OBJECT *obj;
 
-	for (i = startobj, obj = &selscsi[SNAME1+startobj]; i <= ndev; i++, obj++) {
+	for (i = startobj, obj = &selscsi[SNAME1+startobj]; i < ndev; i++, obj++) {	/* (was <=: one object too far) */
 		if (obj->ob_state & SELECTED) {
 			id = atoi(obj->ob_spec);
 			lun = atoi((char *)obj->ob_spec+4);

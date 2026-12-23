@@ -1460,7 +1460,7 @@ long fsize;
 	 *	mtools, MiNT...) store the creation time and access date there, and
 	 *	every deleted file of such a disk was rejected as garbage
 	 */
-	for (i = 1, temp = (char *)dir; i < NAME_LENGTH; i++)
+	for (i = 1, temp = (char *)dir + 1; i < NAME_LENGTH; i++)	/* bytes 1 to 10 (it was 0 to 9) */
 		if (!ascii[*temp++])
 			ngarbage++;
 

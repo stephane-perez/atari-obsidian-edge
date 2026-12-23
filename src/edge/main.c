@@ -753,7 +753,10 @@ short title, item;
 			;
 		else if (msg_buf[3] == DESKBAR)
 			;
-		else return;
+		else {
+			menu_tnormal(menu,msg_buf[3],TRUE);	/* (the title stayed highlighted) */
+			return;
+		}
 	}
 
 	title = msg_buf[3];		/* remember because msg_buf[] may get overwritten */
@@ -1039,7 +1042,6 @@ short title, item;
 		break;
 	}
 	menu_tnormal(menu,title,TRUE);
-	menu_tnormal(menu,item,TRUE);
 }
 
 PRIVATE void handle_button(void)

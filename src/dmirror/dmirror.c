@@ -723,8 +723,6 @@ long maxclus, ncdata;
 	else mybpb->datalite = 0;
 
 	mybpb->tsec = get_word(buff + 19);		/* total sectors */
-	if (mybpb->datalite)
-		mybpb->tsec = *(unsigned short *)(buff+DATALITE_SEC_OFFSET);
 	mybpb->bps = get_word(buff + 11);		/* bytes per sector */
 	mybpb->spc = buff[13];					/* sec per cluster */
 	mybpb->spt = get_word(buff + 24);		/* sec per track */
@@ -761,6 +759,8 @@ long maxclus, ncdata;
 	if ((ncdata < 0) || (ncdata > MAX_DATA_CLUSTERS))
 		return 0;							/* cluster numbers are shorts */
 	mybpb->cdata = (short)ncdata;
+	if (mybpb->datalite)					/* after the cluster count, as in Edge (disk.c): it was */
+		mybpb->tsec = *(unsigned short *)(buff+DATALITE_SEC_OFFSET);	/* set before, and gave another count */
 
 	mybpb->bpf = (long)mybpb->spf * mybpb->bps;
 	mybpb->rdb = (long)mybpb->rds * mybpb->bps;	/* root dir bytes */

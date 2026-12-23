@@ -195,6 +195,8 @@ PRIVATE short start_used_cluster(short startnum,short maxcount);
 PRIVATE void up_dirlist(void);
 PRIVATE int queue_dir_write(short dstart,char *buf);
 PRIVATE void flush_dir_writes(int dowrite);
+PRIVATE int reserve_work(long n);
+PRIVATE void release_work(void);
 PRIVATE int up_map_bad(short start);
 PRIVATE int up_map_good(short start);
 PRIVATE void up_newfat_bad(short cnt);
@@ -417,7 +419,8 @@ DIRENTRY *temp;
 	if (!can_malloc(maxdirclus))	/* check if sufficient memory */
 		return -1;
 
-	if (setup_compress_dir(0,temp) < 0) {			//MAGNUM
+	if ((setup_compress_dir(0,temp) < 0)			//MAGNUM
+	 || (reserve_work(dpb.bpc) < 0)) {
 		flush_dir_writes(0);		/* nothing has been written: the disk is unchanged */
 		return -1;
 	}
@@ -619,6 +622,7 @@ int nclus, total;
 short readpos, read_start, read_end;
 short writepos, write_start, write_end, count;
 
+	release_work();
 	nclus = allocate_max_units(1,dpb.bpc,&newbuf);
 	if (!nclus) {
 		error(dpb.bpc,MEMALLOC,"");
@@ -720,6 +724,7 @@ int nclus, total;
 short readpos, read_start, read_end;
 short writepos, write_start, write_end, count;
 
+	release_work();
 	nclus = allocate_max_units(1,dpb.bpc,&newbuf);
 	if (!nclus) {
 		error(dpb.bpc,MEMALLOC,"");
@@ -1196,7 +1201,8 @@ static char title[MAX_DISPLAYSIZE];	/* static because it's a window title */
 	if (!can_malloc(maxdirclus))	/* check if sufficient memory */
 		return -1;
 
-	if (setup_defrag_dir(0,dirend) < 0) {
+	if ((setup_defrag_dir(0,dirend) < 0)
+	 || (reserve_work(2*dpb.bpc+4) < 0)) {
 		flush_dir_writes(0);		/* nothing has been written: the disk is unchanged */
 		return -1;
 	}
@@ -1295,6 +1301,7 @@ short *idex = NULL, *newblock, *oldblock;
 char *newbuf, *oldbuf;
 
 	n = 2 * dpb.bpc + 4;
+	release_work();
 	nclus = allocate_max_units(1,n,(char **)&idex);
 	if (!nclus) {
 		error(n,MEMALLOC,"");
@@ -1950,6 +1957,33 @@ long offset;
 		free(p);
 	}
 	pending_dirs = NULL;
+}
+
+/*
+ *	the buffer used to move the data is allocated after the folders and
+ *	(when the FAT is written first) the new FAT have been written: without
+ *	memory at that point, the disk was left with a FAT that did not match
+ *	its data.  Its minimum size is reserved before the first write, and
+ *	given back just before the real allocation.
+ */
+MLOCAL char *work_reserve = NULL;
+
+PRIVATE int reserve_work(long n)
+{
+	release_work();
+	if ((work_reserve=malloc(n)) == NULL) {
+		error(n,MEMALLOC,"");
+		return -1;
+	}
+
+	return 0;
+}
+
+PRIVATE void release_work(void)
+{
+	if (work_reserve)
+		free(work_reserve);
+	work_reserve = NULL;
 }
 
 PRIVATE void up_dirlist()

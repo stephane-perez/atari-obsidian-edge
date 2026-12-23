@@ -20,6 +20,7 @@
  *
  *	Modified for Obsidian Edge (December 2026): include paths of the src/ layout
  *	Modified for Obsidian Edge (December 2026): Restore Disk Mirror checks that the file was found
+ *	Modified for Obsidian Edge (December 2026): Restore Disk Mirror checks the file against the drive's layout and the file size
  */
 
 /*
@@ -48,6 +49,7 @@
 #define MODULE_NUMBER	5		/* used by error() macro */
 
 extern OPT opt;
+extern MYBPB dpb;
 extern short dev;
 extern long drivemap;
 extern OBJECT *restconf, *restinfo, *saveinfo, *selscsi, *text;
@@ -261,22 +263,57 @@ int rc;
 PRIVATE int restore_di(short fid,long fsize,char *name,short restdev,char *rootbuf)
 {
 MYBPB tpb;
+BPB *cur;
 unsigned short *f16;
+unsigned char *f12;
 long offset;
-int j, used;
+int j, used, rc, savebps;
 
 	if (file_read(fid,fsize,rootbuf,name))
 		return -1;
+
+	/*
+	 *	load_mybpb() only sets isfat16 from a BPB: take the target's
+	 *	(hard disk partitions are FAT16 when it has none)
+	 */
+	memset(&tpb,0x00,sizeof(MYBPB));
+	cur = Getbpb(restdev);
+	tpb.isfat16 = cur ? (cur->bflags & 0x01) : (restdev >= FIRST_HD_DEVICE);
 
 	if (load_mybpb(rootbuf,&tpb,NULL) < 0) {	/* verify that it's a recognizable boot sector */
 		xform_alert(1,GEN_BPB_ALERT);
 		return 0;
 	}
 
-	f16 = (unsigned short *)(rootbuf + tpb.bps);
-	for (j = 2, used = 0; j < tpb.maxc; j++)
-		if (f16[j])
-			used++;
+	/*
+	 *	a truncated file (disk full during the save), or a file that is
+	 *	not a mirror file, must not be written to the FATs and the root
+	 */
+	if ((tpb.nres != 1) || (tpb.nfat != 2)
+	 || (fsize < tpb.bps + tpb.bpf + tpb.rdb)) {
+		xform_alert(1,GEN_BPB_ALERT);
+		return 0;
+	}
+
+	used = 0;
+	if (tpb.isfat16) {
+		f16 = (unsigned short *)(rootbuf + tpb.bps);
+		for (j = 2; j < tpb.maxc; j++)
+			if (f16[j])
+				used++;
+	} else {								/* 12-bit entries, Intel order */
+		f12 = (unsigned char *)(rootbuf + tpb.bps);
+		for (j = 2; j < tpb.maxc; j++) {
+			offset = j + j/2;
+			if (j & 1) {
+				if ((f12[offset]>>4) | (f12[offset+1]<<4))
+					used++;
+			} else {
+				if (f12[offset] | ((f12[offset+1]&0x0f)<<8))
+					used++;
+			}
+		}
+	}
 
 	sprintf(restconf[RBPS].ob_spec,"%5d",tpb.bps);
 	sprintf(restconf[RSPF].ob_spec,"%3d",tpb.spf);
@@ -292,27 +329,52 @@ int j, used;
 		if (xform_alert(2,DI_WARN_ALERT) == 2)
 			return 0;
 
-	if (Getbpb(restdev) == NULL) {
+	if ((cur=Getbpb(restdev)) == NULL) {
 		xform_alert(1,DI_BADBPB_ALERT,'A'+restdev);
 		return 0;
 	}
+
+	/*
+	 *	the FATs and the root are written where the file says they are:
+	 *	with a file of another drive (or made before the drive was
+	 *	partitioned again) they would land in the wrong sectors
+	 */
+	if (((int)cur->recsiz != (int)tpb.bps) || ((int)cur->clsiz != (int)tpb.spc)
+	 || ((int)cur->fsiz != (int)tpb.spf) || ((int)cur->rdlen != (int)tpb.rds)
+	 || ((int)cur->fatrec != 1 + (int)tpb.spf)
+	 || ((int)cur->datrec != 1 + 2*(int)tpb.spf + (int)tpb.rds))
+		if (xform_alert(1,DI_LAYOUT_ALERT,'A'+restdev) != 2)
+			return 0;
 
 	if (restinfo[MRESBOOT].ob_state & SELECTED)
 		if (log_write(restdev,1,0,rootbuf,BOOT))
 			return -1;
 
+	/*
+	 *	critical_write() steps through its buffer with dpb.bps, which is
+	 *	the sector size of the active drive
+	 */
+	savebps = dpb.bps;
+	dpb.bps = tpb.bps;
+	rc = 0;
+
 	if (restinfo[MRESFAT].ob_state & SELECTED) {
 		offset = tpb.bps;
-		must_write(restdev,tpb.spf,1,rootbuf+offset,FAT);
-		must_write(restdev,tpb.spf,1+tpb.spf,rootbuf+offset,FAT);
+		if (must_write(restdev,tpb.spf,1,rootbuf+offset,FAT))
+			rc = -1;
+		if (must_write(restdev,tpb.spf,1+tpb.spf,rootbuf+offset,FAT))
+			rc = -1;
 	}
 
-	if (restinfo[MRESROOT].ob_state & SELECTED) {
+	if ((rc == 0) && (restinfo[MRESROOT].ob_state & SELECTED)) {
 		offset = tpb.bps + tpb.bpf;
-		must_write(restdev,tpb.rds,1+2*tpb.spf,rootbuf+offset,DIR);
+		if (must_write(restdev,tpb.rds,1+2*tpb.spf,rootbuf+offset,DIR))
+			rc = -1;
 	}
 
-	return 0;
+	dpb.bps = savebps;
+
+	return rc;
 }
 
 

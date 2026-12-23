@@ -823,3 +823,5 @@
 #define DM_ABORT_ALERT   76  /* Alert-string */
 
 #define PT_BIGPART_ALERT 77  /* Alert-string */
+
+#define DI_LAYOUT_ALERT  78  /* Alert-string */

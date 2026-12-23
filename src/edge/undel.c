@@ -26,6 +26,7 @@
  *	Modified for Obsidian Edge (December 2026): four-digit years; list lines in buffers of their own
  *
  *	Modified for Obsidian Edge (December 2026): deleted files of disks written
+ *	Modified for Obsidian Edge (December 2026): undelete stays inside the FAT, mirror chains and files checked
  *	by VFAT systems are found
  *		of cluster numbers with the end-of-chain and bad-cluster marks
  */
@@ -118,7 +119,8 @@ PRIVATE void udesel_all(void);
 PRIVATE void udo_child(DIRENTRY *f);
 PRIVATE short ufind(char *path,short sclus);
 PRIVATE int uload_dir(unsigned short sclus);
-PRIVATE void undelete_one_file(DIRENTRY *entry);
+PRIVATE int undelete_one_file(DIRENTRY *entry);
+PRIVATE int mirror_chain_ok(short start,int nclus);
 PRIVATE void update_barmask(char *str);
 PRIVATE void uw_fat(void);
 PRIVATE int wildc(char *s,char *p);
@@ -267,7 +269,7 @@ PRIVATE void cleanup_old_directory()
  */
 PRIVATE void calc_prob(DIRENTRY *entry,short *total,short *recover)
 {
-int i, j, nclus, notused = 0;
+int i, nclus, notused = 0;
 short st;
 unsigned short *f;
 
@@ -287,24 +289,22 @@ unsigned short *f;
 
 	switch(utype) {
 	case MIR:
-		notused = j = 0;
-		st = finfo.start;
-		if (mirrorfat[st]) {
-			do {
+		notused = 0;
+		if (mirror_chain_ok(finfo.start,nclus)) {	/* same rule as undelete_one_file() */
+			for (st = finfo.start; st != (short)dpb.bitmask; st = mirrorfat[st])
 				if (fat16[st] == 0)
 					notused++;
-				st = mirrorfat[st];
-				j++;
-			} while (st != (short)dpb.bitmask);
-			if (j == nclus)
-				break;
+			break;
 		}
 		/* otherwise drop thru': file not recoverable from mirror */
 		FALLTHROUGH;
 	case SIM:
-		for (i = 0, notused = 0, f = fat16+finfo.start; i < nclus; i++) {
-			if (*f++ == 0)
-				notused++;
+		notused = 0;
+		if (valid_cluster(finfo.start)) {			/* never look beyond the last cluster */
+			for (i = 0, f = fat16+finfo.start; (i < nclus) && (finfo.start+i < dpb.maxc); i++) {
+				if (*f++ == 0)
+					notused++;
+			}
 		}
 	}
 
@@ -1035,8 +1035,11 @@ char fname2[MAX_FILENAME];
 				}
 			}
 
+			if (undelete_one_file(ddir[j].entry) < 0) {
+				xform_alert(1,UD_UNREC_ALERT);
+				continue;					/* entry and FAT unchanged */
+			}
 			ddir[j].entry->name[0] = *c;
-			undelete_one_file(ddir[j].entry);
 			writedir = 1;
 		}
 	}
@@ -1078,74 +1081,109 @@ char fname2[MAX_FILENAME];
  *		. when recovering from mirror, code assumes that the mirrored FAT has no errors
  *		. when doing simple recovery, code assumes at least one free cluster
  */
-PRIVATE void undelete_one_file(DIRENTRY *entry)
+/*
+ *	checks the chain of a deleted file in the mirrored FAT: every link
+ *	must be a valid cluster and the chain must end; for a file, its
+ *	length must also be the file's number of clusters ('nclus' > 0)
+ *
+ *	returns 1 if the chain can be used
+ */
+PRIVATE int mirror_chain_ok(short start,int nclus)
 {
-short lastc = 0, num2, unumclus, ucclus, unextc, unum, dotype;
+int n;
+short st;
+
+	if (!mirrorfat || !valid_cluster(start) || (mirrorfat[start] == 0))
+		return 0;
+
+	for (n = 1, st = start; n <= dpb.cdata; n++) {
+		st = mirrorfat[st];
+		if (st == (short)dpb.bitmask)
+			return (nclus <= 0) || (n == nclus);
+		if (!valid_cluster(st))
+			return 0;
+	}
+
+	return 0;							/* loop in the mirrored FAT */
+}
+
+/*
+ *	returns 0 if the file was undeleted, -1 if it cannot be (nothing is
+ *	changed then)
+ */
+PRIVATE int undelete_one_file(DIRENTRY *entry)
+{
+short unumclus, ucclus, unextc, unum;
+int isdir = (finfo.attr == FA_SUBDIR);
 
 	unumclus = (finfo.size+dpb.bpc-1) >> dpb.cluster_shift;
 	ucclus = finfo.start;
-	dotype = utype;					/* default = user request */
 
-	if (utype == MIR) {
-		if (mirrorfat[ucclus] == 0) {	/* start cluster was free in mirror ... */
-			dotype = SIM;
-		} else {
-			while(fat16[ucclus]) {			/* look for first free cluster in current FAT */
-				ucclus = mirrorfat[ucclus];	/* while following chain in mirror */
-				if (ucclus == (short)dpb.bitmask) {/* end of chain: start of deleted file has been reused ... */
-					dotype = SIM;
-					break;
-				}
-			}
-		}
+	/*
+	 *	an empty file has no cluster: only its name comes back
+	 */
+	if (!isdir && (unumclus <= 0)) {
+		putword(&entry->start,0);
+		return 0;
 	}
 
+	if (!valid_cluster(ucclus))
+		return -1;
+
+	/*
+	 *	a folder is only looked at in its first cluster (dirok()): that
+	 *	cluster must still be free, and stay the folder's first cluster
+	 */
+	if (isdir && fat16[ucclus])
+		return -1;
+
 	unum = 0;						/* count clusters written */
-	if (dotype == MIR) {
-		putword(&entry->start,ucclus);
-		for (unextc = mirrorfat[ucclus]; unextc != (short)dpb.bitmask; unextc = mirrorfat[unextc]) {
+
+	if ((utype == MIR) && mirror_chain_ok(ucclus,isdir?0:unumclus)) {
+		/*
+		 *	follow the chain of the mirrored FAT, taking the clusters
+		 *	that are free in the current FAT
+		 */
+		ucclus = 0;
+		for (unextc = finfo.start; unextc != (short)dpb.bitmask; unextc = mirrorfat[unextc]) {
 			if (fat16[unextc] == 0) {
-				fat16[ucclus] = unextc;
+				if (ucclus)
+					fat16[ucclus] = unextc;
+				else putword(&entry->start,unextc);
 				ucclus = unextc;
 				unum++;
 			}
 		}
+		if (!ucclus)
+			return -1;				/* every cluster has been reused */
 		fat16[ucclus] = dpb.bitmask;
-		unum++;
-	}
-
-	if (dotype == SIM) {
-		for (num2 = 0; fat16[ucclus]; num2++) {	/* find first free cluster starting at 'ucclus' */
-			ucclus++;							//rfb: we assume there is one ...
-		}
+	} else {
+		/*
+		 *	simple: the first free cluster from the start cluster, then
+		 *	the following free clusters, never beyond the last cluster
+		 */
+		while ((ucclus < dpb.maxc) && fat16[ucclus])
+			ucclus++;
+		if (ucclus >= dpb.maxc)
+			return -1;				/* no free cluster */
 		putword(&entry->start,ucclus);
-		lastc = ucclus;
-		for (unextc = ucclus+1; num2 < unumclus-1; unextc++, num2++) {
+		unum = 1;
+		if (isdir)
+			unumclus = 1;
+		for (unextc = ucclus+1; (unextc < dpb.maxc) && (unum < unumclus); unextc++) {
 			if (fat16[unextc] == 0) {		/* this cluster is free: */
 				fat16[ucclus] = unextc;			/* set prev -> this */
-				lastc = ucclus;					/* remember prev */
 				ucclus = unextc;				/* set prev = this */
 				unum++;
 			}
 		}
-
-		/*
-		 *	i don't understand the following test.
-		 *	as far as I can see, fat16[ucclus] can only be non-zero if we didn't
-		 *	find ANY free clusters, in which case lastc isn't valid anyway ...
-		 *
-		 *	maybe we should do an assert() or equivalent here ...
-		 */
-		if (fat16[ucclus]) {
-			fat16[lastc] = dpb.bitmask;
-		} else {
-			fat16[ucclus] = dpb.bitmask;
-			unum++;
-		}
+		fat16[ucclus] = dpb.bitmask;
 	}
 
-	if ((finfo.attr != FA_SUBDIR) && (unum != unumclus))
+	if (!isdir && (unum != unumclus))
 		putlong(&entry->size,(long)dpb.bpc*unum);
+
+	return 0;
 }
 
 /*
@@ -1230,12 +1268,24 @@ char mirfile[MAX_PATHNAME];
 long count, rc;
 unsigned short *mfat16;
 char *mfat12;
+char bsec[32];
 
 	sprintf(mirfile,"%s" MIRROR_FILE,opt.filepath,dev+'A');
 	if ((rc=Fopen(mirfile,0)) < 0L)			/* mirror file is unavailable */
 		return NULL;
 
 	from = (short)rc;
+
+	/*
+	 *	the file starts with the boot sector: a mirror of another drive,
+	 *	or made before the drive was partitioned again, is not used
+	 */
+	if ((Fread(from,(long)sizeof(bsec),bsec) != (long)sizeof(bsec))
+	 || ((int)get_word(bsec+11) != (int)dpb.bps) || ((int)(unsigned char)bsec[13] != (int)dpb.spc)
+	 || ((int)get_word(bsec+22) != (int)dpb.spf)) {
+		Fclose(from);
+		return NULL;
+	}
 
 	if (dpb.isfat16) {						/* fat16 */
 		if ((mfat16=malloc(dpb.bpf)) == NULL) {

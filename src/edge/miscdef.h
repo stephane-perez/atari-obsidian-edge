@@ -67,7 +67,8 @@
 
 					/* used in valid.c */
 #define CHECKSUM	1
-#define CRC			2
+#define CRC			2			/* old 'CRC' entries: computed as a checksum (see calc_valid()) */
+#define CRC16		3			/* a real CRC */
 
 					/* flag argument for draw_block() */
 #define CLUSTER_ERR	0

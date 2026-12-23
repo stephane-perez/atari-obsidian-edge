@@ -126,6 +126,17 @@ extern short rez;				/* char height / 8 */
 extern short doing_opt;
 extern MYBPB dpb;
 extern DIRLIST dirlist[MAX_DIR_DEPTH];
+
+/*
+ *	the results of must_read()/must_write() were ignored: an Optimize with
+ *	read or write errors ended with "Optimization complete".  The data
+ *	cannot be put back at that point, but the user is told at the end.
+ */
+MLOCAL int opt_ioerrors;
+#undef must_read
+#undef must_write
+#define must_read(a,b,c,d,e)	(critical_read(a,b,c,d,e,ERROR_LINENUM) ? (opt_ioerrors++, -1) : 0)
+#define must_write(a,b,c,d,e)	(critical_write(a,b,c,d,e,ERROR_LINENUM) ? (opt_ioerrors++, -1) : 0)
 extern OPT opt;
 extern STATUS status;
 extern OBJECT *dmap, *obar, *text;
@@ -182,6 +193,8 @@ PRIVATE void start_obar(char *str1);
 PRIVATE short start_nonbad_cluster(short startnum,short maxcount);
 PRIVATE short start_used_cluster(short startnum,short maxcount);
 PRIVATE void up_dirlist(void);
+PRIVATE int queue_dir_write(short dstart,char *buf);
+PRIVATE void flush_dir_writes(int dowrite);
 PRIVATE int up_map_bad(short start);
 PRIVATE int up_map_good(short start);
 PRIVATE void up_newfat_bad(short cnt);
@@ -209,6 +222,7 @@ int rc;
 		doing_opt = 0;				/* probably unnecessary */
 		return -1;
 	}
+	opt_ioerrors = 0;
 	if (medic_too_deep()) {			/* Medic skipped folders: dirlist[] would overflow here */
 		xform_alert(1,GEN_OPFAIL_ALERT);
 		force_update(-1);
@@ -403,8 +417,11 @@ DIRENTRY *temp;
 	if (!can_malloc(maxdirclus))	/* check if sufficient memory */
 		return -1;
 
-	if (setup_compress_dir(0,temp) < 0)				//MAGNUM
+	if (setup_compress_dir(0,temp) < 0) {			//MAGNUM
+		flush_dir_writes(0);		/* nothing has been written: the disk is unchanged */
 		return -1;
+	}
+	flush_dir_writes(1);
 
 	newfat[0] = fat16[0];			/* keep the media byte entries: they were */
 	newfat[1] = fat16[1];			/* written as zeros */
@@ -449,6 +466,10 @@ DIRENTRY *temp;
 	}
 	full_bar();
 	ring_bell();
+	if (opt_ioerrors) {				/* the errors were shown one by one, and then ignored */
+		xform_alert(1,OP_IOERR_ALERT);
+		fail = -1;
+	}
 
 	return fail;
 }
@@ -829,16 +850,19 @@ DIRENTRY *dirend;
 		st = olddirstart;		/* read in dir structure */
 		do {
 			if (log_read(dev,dpb.spc,logsector(st),dirlist[dirlevel].dirbuf+offset,DIR)) {
-				curfile->name[0] = DELETION_MARK;
+				/*
+				 *	(the folder used to be marked as deleted here, and the
+				 *	optimization went on: its whole content became free
+				 *	space and was overwritten)
+				 */
 				up_dirlist();
-				break;
+				if (dirlevel > 0)
+					up_dirlist();
+				return -1;
 			}
 			st = fat16[st];
 			offset += (long) dpb.bpc;
 		} while (st != (short)dpb.bitmask);
-
-		if (curfile->name[0] == DELETION_MARK)
-			continue;
 
 		if (opt.priority == READ)
 			ncd = get_next_readopt_cluster(olddirstart);
@@ -881,14 +905,11 @@ DIRENTRY *dirend;
 	}
 
 	if (dirlevel > 0) {
-		st = dstart;
-		offset = 0;
-
-		do {
-			must_write(dev,dpb.spc,logsector(st),dirlist[dirlevel].dirbuf+offset,DIR);
-			st = fat16[st];
-			offset += dpb.bpc;
-		} while (st != (short)dpb.bitmask);
+		if (queue_dir_write(dstart,dirlist[dirlevel].dirbuf) < 0) {
+			up_dirlist();
+			return -1;
+		}
+		dirlist[dirlevel].dirbuf = NULL;	/* the queue owns it now */
 		up_dirlist();
 	}
 
@@ -998,6 +1019,7 @@ int i, rc;
 		doing_opt = 0;				/* probably not necessary */
 		return -1;
 	}
+	opt_ioerrors = 0;
 	if (medic_too_deep()) {			/* Medic skipped folders: dirlist[] would overflow here */
 		xform_alert(1,GEN_OPFAIL_ALERT);
 		force_update(-1);
@@ -1174,8 +1196,11 @@ static char title[MAX_DISPLAYSIZE];	/* static because it's a window title */
 	if (!can_malloc(maxdirclus))	/* check if sufficient memory */
 		return -1;
 
-	if (setup_defrag_dir(0,dirend) < 0)
+	if (setup_defrag_dir(0,dirend) < 0) {
+		flush_dir_writes(0);		/* nothing has been written: the disk is unchanged */
 		return -1;
+	}
+	flush_dir_writes(1);
 
 	newfat[0] = fat16[0];			/* keep the media byte entries: they were */
 	newfat[1] = fat16[1];			/* written as zeros */
@@ -1216,6 +1241,10 @@ static char title[MAX_DISPLAYSIZE];	/* static because it's a window title */
 	}
 
 	full_obar();
+	if (opt_ioerrors) {				/* the errors were shown one by one, and then ignored */
+		xform_alert(1,OP_IOERR_ALERT);
+		return -1;
+	}
 	update_obarmsg(text[PROG_OPTCOMPLETE].ob_spec);
 
 	return 0;
@@ -1521,9 +1550,15 @@ char *dirend;
 		st = olddirstart;
 		do {
 			if (log_read(dev,dpb.spc,logsector(st),dirlist[dirlevel].dirbuf+offset,DIR)) {
-				curfile->name[0] = DELETION_MARK;
+				/*
+				 *	(the folder used to be marked as deleted here, and the
+				 *	optimization went on: its whole content became free
+				 *	space and was overwritten)
+				 */
 				up_dirlist();
-				break;
+				if (dirlevel > 0)
+					up_dirlist();
+				return -1;
 			}
 			st = fat16[st];
 			offset += (long) dpb.bpc;
@@ -1558,14 +1593,11 @@ char *dirend;
 	}
 
 	if (dirlevel > 0) {
-		st = dstart;
-		offset = 0;
-
-		do {
-			must_write(dev,dpb.spc,logsector(st),dirlist[dirlevel].dirbuf+offset,DIR);
-			st = fat16[st];
-			offset += dpb.bpc;
-		} while (st != (short)dpb.bitmask);
+		if (queue_dir_write(dstart,dirlist[dirlevel].dirbuf) < 0) {
+			up_dirlist();
+			return -1;
+		}
+		dirlist[dirlevel].dirbuf = NULL;	/* the queue owns it now */
 		up_dirlist();
 	}
 
@@ -1866,6 +1898,60 @@ int volume_labels_allowed, len;
 /*
  *	go 'up' the dirlist
  */
+/*
+ *	the folders, with the new cluster numbers of their entries, used to be
+ *	written back as soon as each one had been scanned.  When the scan then
+ *	failed (no memory, read error), the disk was left with folders pointing
+ *	to the new places and the old FAT.  They are now kept in memory and
+ *	written once the whole scan has succeeded.
+ */
+typedef struct _pending {
+	struct _pending *next;
+	short start;				/* first cluster (old FAT) */
+	char *buf;
+} PENDING;
+
+MLOCAL PENDING *pending_dirs = NULL;
+
+PRIVATE int queue_dir_write(short dstart,char *buf)
+{
+PENDING *p;
+
+	if ((p=malloc(sizeof(PENDING))) == NULL) {
+		error(sizeof(PENDING),MEMALLOC,"");
+		return -1;
+	}
+	p->start = dstart;
+	p->buf = buf;
+	p->next = pending_dirs;
+	pending_dirs = p;
+
+	return 0;
+}
+
+PRIVATE void flush_dir_writes(int dowrite)
+{
+PENDING *p, *next;
+short st;
+long offset;
+
+	for (p = pending_dirs; p; p = next) {
+		next = p->next;
+		if (dowrite) {
+			st = p->start;
+			offset = 0;
+			do {
+				must_write(dev,dpb.spc,logsector(st),p->buf+offset,DIR);
+				st = fat16[st];
+				offset += dpb.bpc;
+			} while (st != (short)dpb.bitmask);
+		}
+		free(p->buf);
+		free(p);
+	}
+	pending_dirs = NULL;
+}
+
 PRIVATE void up_dirlist()
 {
 	free(dirlist[dirlevel].dirbuf);

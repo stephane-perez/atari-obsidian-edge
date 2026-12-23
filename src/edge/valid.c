@@ -13,6 +13,7 @@
  *
  *	Modified for Obsidian Edge (December 2026): buffered reading and writing of the validation files
  *	Modified for Obsidian Edge (December 2026): long file names no longer overflow the display buffers
+ *	Modified for Obsidian Edge (December 2026): real CRC under a new method code, unreadable files not recorded as valid, write errors reported
  */
 
 /*
@@ -128,6 +129,8 @@ PRIVATE void update_crc(unsigned short val);
 PRIVATE void update_vcrc(unsigned short val,unsigned short chk,int addfile,char *path,char *name);
 PRIVATE void write_valid(DTA *dtap,unsigned short crcval,BWFILE *vf,int valcode);
 
+MLOCAL int calc_failed;			/* set by calc_valid(): the file could not be read */
+
 
 /*
  *	perform file validation functions
@@ -205,7 +208,10 @@ BWFILE *fto;
 			sprintf(fpath,"%c:",'A'+dev);
 			rc = floop_hd(fpath,fto,valcode);
 		}
-		bwclose(fto);
+		if (bwclose(fto) < 0) {			/* disk full: the file is not complete */
+			error(-1L,DISKFULL,"");
+			rc = -1;
+		}
 		if (rc < 0)
 			output_string(text[VALIDATE_INTRPT].ob_spec);
 		else output_string(text[VALIDATE_COMPLET].ob_spec);
@@ -237,7 +243,10 @@ BWFILE *fto;
 			sprintf(fpath,"%c:",'A'+dev);
 			rc = floop_hd(fpath,fto,valcode);
 		}
-		bwclose(fto);
+		if (bwclose(fto) < 0) {			/* disk full: new entries were not all written */
+			error(-1L,DISKFULL,"");
+			rc = -1;
+		}
 		mouse_on();
 		wind_update(END_UPDATE);
 		free_all_val();
@@ -429,6 +438,8 @@ unsigned short crcval;
 
 	output_string(str);
 	crcval = calc_valid(p,dtap,valcode);
+	if (calc_failed)				/* not read: a value of 0 was recorded, and */
+		return 0;					/* validated as long as the file was unreadable */
 	update_crc(crcval);
 	write_valid(dtap,crcval,vf,valcode);
 
@@ -473,6 +484,8 @@ unsigned short crcval = 0;
 		 && (dtap->fsize == v->vsize)
 		 && (strcmp(dtap->name,v->vname) == 0)) {
 			crcval = calc_valid(p,dtap,v->method);	/* must calc every time, because v->method may vary */
+			if (calc_failed)
+				crcval = ~v->crc;	/* an unreadable file never matches */
 			if (crcval == v->crc) {
 				update_vcrc(crcval,v->crc,0,p,dtap->name);
 				return 0;
@@ -498,6 +511,8 @@ unsigned short crcval = 0;
 		FALLTHROUGH;
 	case ADDFILE:
 		crcval = calc_valid(p,dtap,valcode);
+		if (calc_failed)
+			break;
 		write_valid(dtap,crcval,vf,valcode);
 		update_vcrc(crcval,crcval,1,p,dtap->name);
 		break;
@@ -531,6 +546,7 @@ long div, bytes_out, count, rc;
 long bufsize;
 char pathname[MAX_PATHNAME];
 
+	calc_failed = 1;				/* until the whole file has been read */
 	sprintf(pathname,"%s\\%s",path,dtap->name);
 	if ((rc=Fopen(pathname,0)) < 0) {
 		error(-1L,OPEN,pathname);
@@ -542,7 +558,8 @@ char pathname[MAX_PATHNAME];
 		bufsize = (dtap->fsize/div + 1) & ~1L;	/* ensure even number for checksum calc */
 		if (buf=malloc(bufsize))
 			break;
-		if (bufsize < MINBUFSIZE) {			//rfb: we should issue an error msg
+		if (bufsize < MINBUFSIZE) {
+			error(bufsize,MEMALLOC,"");
 			Fclose(fh);						//better still, only assign/free buffer in calling routine
 			return 0;
 		}
@@ -558,13 +575,20 @@ char pathname[MAX_PATHNAME];
 			free(buf);
 			return 0;
 		}
-		if ((valcode>>4)&0x0f == CRC)
+		/*
+		 *	this test was "(valcode>>4)&0x0f == CRC": always false ('==' binds
+		 *	tighter than '&'), so that a 'CRC' file has always held checksums.
+		 *	Method CRC (2) therefore stays a checksum, to keep the existing
+		 *	validation files usable; new files use CRC16 (3), a real CRC.
+		 */
+		if (((valcode>>4)&0x0f) == CRC16)
 			crcval = addcrc(crcval,buf+offset,count-offset);
 		else crcval = addchk(crcval,(unsigned short *)(buf+offset),(count-offset)/2L);
 	}
 
 	free(buf);
 	Fclose(fh);
+	calc_failed = 0;
 
 	return crcval;
 }

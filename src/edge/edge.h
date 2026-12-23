@@ -825,3 +825,5 @@
 #define PT_BIGPART_ALERT 77  /* Alert-string */
 
 #define DI_LAYOUT_ALERT  78  /* Alert-string */
+
+#define OP_IOERR_ALERT   79  /* Alert-string */

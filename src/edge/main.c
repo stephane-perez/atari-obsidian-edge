@@ -20,6 +20,7 @@
  *	Modified for Obsidian Edge (December 2026): Undelete search mask accepts * and ?, on any keyboard
  *
  *	Modified for Obsidian Edge (December 2026): include paths of the src/ layout
+ *	Modified for Obsidian Edge (December 2026): Create CRC file uses the new CRC method code
  */
 
 /*
@@ -895,7 +896,7 @@ short title, item;
 		do_part();
 		break;
 	case CCRC:
-		do_valid(MAKEVAL,(CRC<<4)|opt.noheader);
+		do_valid(MAKEVAL,(CRC16<<4)|opt.noheader);
 		break;
 	case CCSUM:
 		do_valid(MAKEVAL,(CHECKSUM<<4)|opt.noheader);

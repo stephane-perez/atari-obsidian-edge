@@ -9,6 +9,7 @@
  *	Modified for Obsidian Edge (November 2026): return value initialised for 0 sectors
  *
  *	Modified for Obsidian Edge (November 2026): compiler warnings fixed
+ *	Modified for Obsidian Edge (December 2026): negative sector numbers refused, device table bounded
  */
 
 /*
@@ -193,6 +194,8 @@ int i, n;
 
 	if (!ourbuf)						/* init_driver() not called, or failed */
 		return -1;
+	if (start < 0L)						/* would become a 6-byte command with a wrong LUN and sector */
+		return -1;
 
 	handle = get_handle(busid,lun);
 	if (!handle)						/* not open, and can't open it */
@@ -229,6 +232,8 @@ long rc = 0;
 int i, n;
 
 	if (!ourbuf)			/* init_driver() not called, or failed */
+		return -1;
+	if (start < 0L)						/* would become a 6-byte command with a wrong LUN and sector */
 		return -1;
 
 	handle = get_handle(busid,lun);
@@ -408,6 +413,8 @@ int i;
 	if (rc < 0L)
 		return NULL;							/* failed */
 	handle = (tHandle) rc;
+	if (numdev >= MAXDEV)						/* table full: use it without remembering it */
+		return handle;
 	device[numdev].busid = busid;				/* else update table */
 	device[numdev].lun = lun;
 	device[numdev].handle = handle;

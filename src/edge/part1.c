@@ -18,6 +18,7 @@
  *
  *	Modified for Obsidian Edge (December 2026): include paths of the src/ layout
  *	Modified for Obsidian Edge (December 2026): no write before the partition table when there is no partition
+ *	Modified for Obsidian Edge (December 2026): XGM chains bounded, stale XGM flags and root sector fixed, BGM partitions over 1 GB refused, table overflow
  */
 
 //NOTE: at the moment, a Load of SCSI info overwrites the original data in orgbuf,
@@ -193,7 +194,8 @@ PRIVATE int isgarbage(PART *pinfo);
 PRIVATE int isxgm(PART *p);
 PRIVATE int iszero(PART *p);
 PRIVATE int is_valid_ptype(char *type);
-PRIVATE int has_big_part(char *buf,long size);
+PUBLIC int has_big_part(char *buf,long size);
+PRIVATE long max_part_secs(PART *pinfo);
 PRIVATE void load_and_edit_root(short id,short lun);
 PRIVATE void load_and_update(int num);
 PRIVATE void load_newbuf(void);
@@ -323,9 +325,9 @@ int i, j, kept = TRUE;
  *	has_big_part() looks at the 4 entries of each root sector read by
  *	load_root_sectors(), and returns TRUE if one of them is too large.
  */
-PRIVATE int has_big_part(char *buf,long size)
+PUBLIC int has_big_part(char *buf,long size)
 {
-long offset;
+long offset, max;
 PART *p;
 int i;
 
@@ -334,7 +336,15 @@ int i;
 			p = part(buf+offset,i);
 			if (!(p->exists & 0x01) || !is_valid_ptype(p->type))
 				continue;
-			if ((unsigned long)p->size > (unsigned long)MAX_PARTSIZE)
+			/*
+			 *	the limit is the one of isgarbage(): a BGM partition over
+			 *	1 GB (HDDRIVER makes them up to 2 GB) was also taken for
+			 *	garbage, and the table cut there without a word
+			 */
+			max = max_part_secs(p);
+			if (max > MAX_PARTSIZE)
+				max = MAX_PARTSIZE;
+			if ((unsigned long)p->size > (unsigned long)max)
 				return TRUE;
 		}
 	}
@@ -396,6 +406,8 @@ PART *xgm;
 
 	while((xgm=find_xgm(buf+offset)) != NULL) {
 		offset += PHYSICAL_SECSIZE;
+		if (offset + PHYSICAL_SECSIZE > ROOTSEC_BUFSIZE)	/* chain too long, or a loop */
+			return -1L;
 		if (phys_read(id,lun,1,xgm->firstsector+xgminfo.rootsec,buf+offset))
 			return -1L;
 		if (!xgminfo.exists) {
@@ -418,6 +430,7 @@ int j, laststat, done = 0;
 PART *p;
 TEDINFO *tted;
 long n;
+char *savebuf;
 static char info[MAX_DISPLAYSIZE];
 
 	memset(&scsi,0x00,sizeof(scsi));
@@ -544,7 +557,19 @@ static char info[MAX_DISPLAYSIZE];
 			break;
 
 		case ESLOAD:
+			if ((savebuf=malloc(ROOTSEC_BUFSIZE)) == NULL) {
+				error(ROOTSEC_BUFSIZE,MEMALLOC,"");
+				break;
+			}
+			memcpy(savebuf,buf,ROOTSEC_BUFSIZE);
 			n = read_info_file(buf,ROOTSEC_BUFSIZE);
+			if ((n >= 0L) && has_big_part(buf,n)) {	/* as for a disk: the table would be cut */
+				xform_alert(1,PT_BIGPART_ALERT);
+				n = -1L;
+			}
+			if (n < 0L)
+				memcpy(buf,savebuf,ROOTSEC_BUFSIZE);	/* nothing changed */
+			free(savebuf);
 			if (n < 0L)
 				break;
 			bufsize = n;	/* necessary since we have modified the data in scsi.orgbuf */
@@ -822,7 +847,7 @@ long xgmoff = 0L;
 			scsiedit[ESCHAIN].ob_flags &= ~HIDETREE;
 			for (i = 1; i < scsi.orgnsec0; i++) {
 				offset += PHYSICAL_SECSIZE;
-				for (l = 0; l < MAX_PARTS_ICD; l++) {
+				for (l = 0; l < MAX_PARTS_ATARI; l++) {	/* an extended root sector has 4 entries */
 					pp = part(scsi.orgbuf+offset,l);
 					if (iszero(pp))
 						break;
@@ -830,6 +855,8 @@ long xgmoff = 0L;
 						xgmoff = pp->firstsector;
 						break;
 					}
+					if (k >= MAX_PARTITIONS)	/* scsi.part[] and xgminfo.flag[] are full */
+						break;
 					memcpy(&scsi.part[k],pp,sizeof(PART));
 					xgminfo.flag[k] = 1;
 					scsi.part[k++].firstsector += (xgminfo.rootsec + xgmoff);
@@ -839,7 +866,13 @@ long xgmoff = 0L;
 			if (j < 11)				//MAGNUM		//this doesn't make sense, we tested earlier for a different value
 				force_atari_mode = TRUE;			//we need to decide what to do if the XGM is in e.g. slot 9
 		} else {
-			strcpy(scsiedit[ESTAR1+k].ob_spec,"");
+			/*
+			 *	(a strcpy(scsiedit[ESTAR1+k].ob_spec,"") was here: wrong object
+			 *	for k > 2, it cleared a byte of a TEDINFO pointer; load_obj()
+			 *	sets that string anyway)
+			 */
+			if (k >= MAX_PARTITIONS)
+				break;
 			memcpy(&scsi.part[k++],pp,sizeof(PART));
 			if (j >= MAX_PARTS_ATARI)
 				partmode = PARTMODE_ICD;
@@ -977,17 +1010,26 @@ long max_phys_secs;
 	 *	NOTE: to avoid rejecting valid values for some values of 'rommode',
 	 *	we may accept some values that are invalid for the current 'rommode'.
 	 */
-	if (strncmp(pinfo->type,GEM,3) == 0)
-		max_phys_secs = MAX_PHYS_SECS_GEM_TOS14;
-	else if (strncmp(pinfo->type,BGM,3) == 0)
-		max_phys_secs = MAX_PHYS_SECS_BGM_TOS4;
-	else if (strncmp(pinfo->type,XGM,3) == 0)
-		max_phys_secs = MAX_PARTS_ICD * MAX_PHYS_SECS_BGM_TOS4;
-	else max_phys_secs = MAX_PARTSIZE;
+	max_phys_secs = max_part_secs(pinfo);
 	if (pinfo->size > max_phys_secs)
 		return 1;
 
 	return 0;
+}
+
+/*
+ *	the largest size (in physical sectors) the editor accepts for a
+ *	partition of this type
+ */
+PRIVATE long max_part_secs(PART *pinfo)
+{
+	if (strncmp(pinfo->type,GEM,3) == 0)
+		return MAX_PHYS_SECS_GEM_TOS14;
+	if (strncmp(pinfo->type,BGM,3) == 0)
+		return MAX_PHYS_SECS_BGM_TOS4;
+	if (strncmp(pinfo->type,XGM,3) == 0)
+		return MAX_PARTS_ICD * MAX_PHYS_SECS_BGM_TOS4;
+	return MAX_PARTSIZE;
 }
 
 /**************************************************************************/
@@ -1022,7 +1064,7 @@ PUBLIC PART *find_xgm(char *buf)
 int i;
 PART *p;
 
-	for (i = 1; i <= MAX_PARTS_ICD; i++) {
+	for (i = 0; i < MAX_PARTS_ATARI; i++) {		/* was 1..12: read beyond the sector */
 		p = part(buf,i);
 		if (isxgm(p))
 			return p;
@@ -1723,11 +1765,22 @@ PRIVATE int build_xgminfo(void)
 {
 int i, j;
 int nnorm, xgmi;
+int firstxgm = FALSE;
 long pstart;
 PART *p;
 
 	if (!force_atari_mode)
 		memset(&xgminfo,0x00,sizeof(xgminfo));	/* reset if we haven't found an appropriate XGM partition */
+	else {
+		/*
+		 *	the flags of partitions that no longer exist (deleted rows)
+		 *	must not stay: load_newbuf() followed them beyond the last
+		 *	partition and wrote an extended root sector at sector -1
+		 */
+		for (i = npart; i < MAX_PARTITIONS; i++)
+			xgminfo.flag[i] = 0;
+		firstxgm = TRUE;
+	}
 
 	pstart = calc_pstart(npart);
 
@@ -1746,6 +1799,10 @@ PART *p;
 				}
 			} else {				/* force_atari_mode == TRUE */
 				if (xgminfo.flag[i]) {
+					if (firstxgm) {			/* the chain starts here now: sector 0 */
+						xgminfo.rootsec = pstart;	/* must point to it, not to the old place */
+						firstxgm = FALSE;
+					}
 					xgmi = i;
 					pstart++;
 				} else if ((nnorm == MAX_PARTS_ATARI-1) && (npart > MAX_PARTS_ATARI)) {
@@ -1898,7 +1955,7 @@ PART *pp, tpart, xpart;
 				memcpy(xpart.type,XGM,3);
 				xpart.firstsector = xgminfo.rootsec;
 				temp = offset = 0L;
-				for (j = i; xgminfo.flag[j]; j++) {
+				for (j = i; (j < npart) && xgminfo.flag[j]; j++) {
 					offset += PHYSICAL_SECSIZE;
 					num++;
 					scsi.secnum[num] = scsi.part[j].firstsector - 1L;
@@ -1906,7 +1963,7 @@ PART *pp, tpart, xpart;
 					memcpy(&tpart,&scsi.part[j],sizeof(PART));
 					tpart.firstsector = 1;
 					memcpy(part(buf+offset,0),&tpart,sizeof(PART));
-					if (xgminfo.flag[j+1]) {
+					if ((j+1 < npart) && xgminfo.flag[j+1]) {
 						makeactive(&tpart);
 						memcpy(tpart.type,XGM,3);
 						tpart.firstsector = scsi.part[j+1].firstsector - xgminfo.rootsec - 1;

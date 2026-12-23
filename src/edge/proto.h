@@ -38,6 +38,7 @@ PUBLIC int is_fat32_partition(short dev);
 PUBLIC int is_foreign_root_sector(unsigned char *buf);
 PUBLIC void fat_normalize_eoc(unsigned short *f16,int maxc,int isfat16);
 PUBLIC int refuse_foreign_disk(short id,short lun);
+PUBLIC int has_big_part(char *buf,long size);
 PUBLIC int is_fat32_bootsector(char *buf);
 PUBLIC void bpb_alert(int index);
 PUBLIC int get_name(DIRENTRY *dir,char *fname);

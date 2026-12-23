@@ -64,6 +64,24 @@ Found by a review of the whole code (static analysis and reading):
   (wrong return value), a file chain with a loop hung the boot, long-name
   entries were checked as files (false "disk errors"), a FAT #1 / FAT #2
   difference was not reported.
+- Partition editor (not testable in Hatari, no SCSIDRV driver):
+  - after a partition was deleted on a disk with an XGM chain, stale
+    flags made `load_newbuf()` write an extended root sector at sector
+    -1 and a dangling XGM link; the loops are bounded by the number of
+    partitions and the flags of deleted rows are cleared;
+  - on such a disk the XGM entry of sector 0 kept the old position of
+    the first extended root sector while the chain was written at the new
+    one (`build_xgminfo()`);
+  - a BGM partition over 1 GB (or a GEM one over 65532 sectors) was taken
+    for garbage and the table cut there, as for FAT32 partitions: such a
+    disk is refused (alert `PT_BIGPART_ALERT`, text changed: "BGM over
+    1 GB"), also for a file loaded in the editor or by Restore SCSI Mirror;
+  - an XGM chain with a loop or more than 63 sectors overflowed the
+    buffer; more than 64 partitions overflowed the table; `find_xgm()`
+    read beyond the sector; a wrong object index cleared a byte of a
+    TEDINFO pointer with 4 partitions or more.
+- SCSI driver layer: negative sector numbers refused, device table
+  bounded.
 
 ## [0.2.0] - 2026-12-11
 

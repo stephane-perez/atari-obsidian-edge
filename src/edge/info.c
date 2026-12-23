@@ -608,7 +608,9 @@ long bufsize, fsize;
 		return;
 	}
 	fsize = read_info_file(iobuf,bufsize);
-	if (fsize >= 0L)
+	if ((fsize >= 0L) && has_big_part(iobuf,fsize))	/* as for a disk: the table would be cut */
+		xform_alert(1,PT_BIGPART_ALERT);
+	else if (fsize >= 0L)
 		do_scsi_edit(id,lun,iobuf,fsize);
 
 	free(iobuf);

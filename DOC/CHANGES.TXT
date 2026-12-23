@@ -31,6 +31,10 @@ Since v0.1.3
     - Undelete: several cases that linked wrong clusters or crashed
     - Obsidian Mirror: false "disk errors" with long file names, hang
       on a damaged FAT, FAT difference not reported
+    - Partition editor: deleting a partition on a disk with extended
+      (XGM) partitions could write a root sector at a wrong place;
+      disks with a BGM partition over 1 GB are refused (the table
+      was cut there); damaged XGM chains no longer overflow
 
 v0.1.3 (December 2026)
 ----------------------

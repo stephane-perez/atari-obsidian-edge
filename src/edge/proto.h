@@ -101,6 +101,7 @@ PUBLIC int main(void);
 PUBLIC int bad_prefs(void);
 PUBLIC int do_bad(int autofix);
 PUBLIC int do_tdisk(int called);
+PUBLIC int medic_too_deep(void);
 
 /* Prototypes for functions defined in mirror.c */
 PUBLIC void config_mirror(void);

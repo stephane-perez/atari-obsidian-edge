@@ -16,6 +16,7 @@
  *	Modified for Obsidian Edge (December 2026): delay() no longer waits for ever (_hz_200 volatile)
  *	Modified for Obsidian Edge (December 2026): source drive enabled again when the copy is cancelled
  *	Modified for Obsidian Edge (December 2026): lock_drive()/unlock_drive() (FreeMiNT Dlock)
+ *	Modified for Obsidian Edge (December 2026): long path cut in the duplicate name dialog
  */
 
 /*
@@ -554,7 +555,7 @@ int i, n, ret, was_hidden;
 	tdup = (TEDINFO *) dup[DUPNAMEE].ob_spec;
 	strncpy(tdup->te_ptext,name,NAME_LENGTH);
 	strcpy(dup[DUPFILE].ob_spec,fname);
-	sprintf(dup[DUPDIR].ob_spec,"%-56s",path);
+	sprintf(dup[DUPDIR].ob_spec,"%-56.56s",path);		/* the string has 56 characters */
 	save_screen();
 	was_hidden = mouse_on();
 

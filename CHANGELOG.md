@@ -82,6 +82,24 @@ Found by a review of the whole code (static analysis and reading):
     TEDINFO pointer with 4 partitions or more.
 - SCSI driver layer: negative sector numbers refused, device table
   bounded.
+- **Medic deleted good files written by a PC**: the 10 reserved bytes of
+  a directory entry counted as garbage when not zero (VFAT systems store
+  the creation time there); with a name that Edge calls illegal (accented
+  letters) the entry had two garbage points and the fix deleted it. The
+  reserved bytes are no longer looked at.
+- Medic: folders deeper than 20 levels are skipped, but their content was
+  then reported, and repaired, as lost clusters. The lost-cluster repair
+  is now disabled for such a disk (a line in the log says so), and
+  Optimize refuses it (it would have overflowed `dirlist[]`).
+- Optimize: the FAT entries 0 and 1 (media byte) were written as zeros.
+- Copy Drive Defrag: a FAT12 destination was zeroed before being
+  refused; the root directory of the destination could overflow; hidden
+  and system folders are searched too; trees deeper than 20 levels
+  refused.
+- INF files: a line of 100 characters or more overflowed a buffer when
+  the file was saved, a long `Path` line when it was read (both copies of
+  section.c). Medic's duplicate-name dialog: path cut to the 56
+  characters of its string.
 
 ## [0.2.0] - 2026-12-11
 

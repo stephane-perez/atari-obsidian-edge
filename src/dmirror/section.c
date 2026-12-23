@@ -13,6 +13,7 @@
  *	Modified for Obsidian Edge (December 2026): buffered reading and writing
  *
  *	Modified for Obsidian Edge (December 2026): include paths of the src/ layout
+ *	Modified for Obsidian Edge (December 2026): long lines of an INF file no longer overflow a buffer
  */
 
 /*
@@ -242,6 +243,12 @@ va_list args;
 		if (buf[0] == SECTION_MARKER)
 			break;
 		if (strncmp(buf,pattern,len) == 0) {
+			/*
+			 *	the callers read strings with " %[ -\377]" into buffers of
+			 *	128 bytes or more: cut the value to 126 characters
+			 */
+			if (strlen(buf+len) > 126)
+				buf[len+126] = '\0';
 			vsscanf(buf+len,fmt,args);
 			found = TRUE;
 			break;
@@ -281,7 +288,7 @@ void close_section(void)
 static int process_existing_file(char *filename,char *mode,char *header,char *buf,long size)
 {
 FILE *fp;
-char line[100], *p, *q;
+char line[256], *p, *q;
 size_t rc, hdrlen;
 int skip;
 
@@ -297,11 +304,17 @@ int skip;
 	if (open_file(filename,mode) < 0)	/* create a new file, omitting existing section (if any) */
 		return CANT_OVERWRITE_FILE;
 	for (p = buf, skip = 0; p < buf+size; ) {
-		for (q = line; p < buf+size; )
+		for (q = line; p < buf+size; ) {
+			if (q >= line+sizeof(line)-2) {	/* line too long: cut (it overflowed line[100]) */
+				while ((p < buf+size) && (*p++ != '\n'))
+					;
+				break;
+			}
 			if ((*q++=*p++) == '\n') {	/* copy until end of line */
 				q--;					/* back up to nl */
 				break;
 			}
+		}
 		while(q > line)
 			if (isgraph(*--q))			/* back up past cr (if present) and any spaces */
 				break;					/* (because write_section_line can add them ...) */

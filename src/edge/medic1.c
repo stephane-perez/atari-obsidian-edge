@@ -32,6 +32,7 @@
  *
  *	Modified for Obsidian Edge (December 2026): folders whose FAT chain loops no longer hang Medic;
  *	Modified for Obsidian Edge (December 2026): labels with other attribute bits, full directories, lost clusters freed at the right index, no write after a failed read (Map Bad)
+ *	Modified for Obsidian Edge (December 2026): VFAT reserved bytes are not garbage, trees deeper than 20 levels are not lost clusters
  *	an invalid folder entry no longer frees a cluster of another folder
  */
 
@@ -172,6 +173,7 @@ MLOCAL char medic_fname[MAX_PATHNAME];
 MLOCAL BWFILE *efile = NULL;		/* associated with 'medic_fname' */
 
 MLOCAL short nbadclus;
+MLOCAL short toodeep;			/* a folder was too deep to be checked */
 
 MLOCAL struct {
 #define RR	   0
@@ -415,6 +417,7 @@ static char title[MAX_DISPLAYSIZE];
 	memset(&dirlist[0],0x00,MAX_DIR_DEPTH*sizeof(DIRLIST));
 	for (n = 0; n < NERRTYPE; n++)
 		errcnt[n] = 0;
+	toodeep = 0;
 
 	wind_update(BEG_UPDATE);
 	mouse_off();
@@ -670,8 +673,10 @@ char pathout[MAX_ERRFILEMSGSIZE];
 		if ((curfile->name[0] == DELETION_MARK) || is_lfn(curfile))
 			continue;
 		errflag = 0;
-		if (dirlevel+1 >= MAX_DIR_DEPTH)	/* too deep for dirlist[]: not checked */
+		if (dirlevel+1 >= MAX_DIR_DEPTH) {	/* too deep for dirlist[]: not checked */
+			toodeep = 1;					/* its clusters are not lost clusters */
 			continue;
+		}
 		dirlevel++;
 		st = dirstart = get_word((char *)&curfile->start);
 		ncl = 1;
@@ -1042,12 +1047,13 @@ char *valid;
 		if (dir->attr & BADATTR_MASK)
 			ngarbage++;
 
-		for (i = 0, temp = dir->reserved; i < sizeof(dir->reserved); i++, temp++) {
-			if (*temp) {
-				ngarbage++;
-				break;
-			}
-		}
+		/*
+		 *	(the 10 reserved bytes used to count as garbage when not zero.
+		 *	VFAT systems store the creation time, the access date and the
+		 *	case of the name there: with a name that Edge calls illegal
+		 *	(accented letters), a good file written by a PC had two points
+		 *	and was deleted by the fix)
+		 */
 
 		valid = opt.ignore?ascii2:ascii;
 		for (i = 0, temp = dir->name; i < NAME_LENGTH; i++, temp++) {
@@ -1371,6 +1377,14 @@ char dname[MAX_FILENAME];
 }
 
 /*********************************************************************/
+/*
+ *	TRUE if the last test skipped folders deeper than MAX_DIR_DEPTH
+ */
+PUBLIC int medic_too_deep(void)
+{
+	return toodeep;
+}
+
 PRIVATE void check_garbage(char *pathin)
 {
 short start = 0, curc, st;
@@ -1386,6 +1400,16 @@ DIRENTRY *d;
 				errcnt[LOSTCLUSTER]++;
 			} else nbadclus++;
 		}
+	}
+	/*
+	 *	folders deeper than MAX_DIR_DEPTH were skipped: what is below them
+	 *	looks like lost clusters, and the fix would free it or turn it
+	 *	into LOSTnnnn.DAT files
+	 */
+	if (toodeep) {
+		if (errcnt[LOSTCLUSTER])
+			write_errfile("%s  folders deeper than %d levels: lost clusters not checked\n",pathin,MAX_DIR_DEPTH);
+		errcnt[LOSTCLUSTER] = 0;
 	}
 	if (!errcnt[LOSTCLUSTER])
 		return;

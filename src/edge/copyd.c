@@ -126,6 +126,8 @@ char path[3];
 
 	if (get_mybpb(&dpb,dev) < 0)
 		bpb_alert(GEN_BPB_ALERT);
+	else if (!dpb.isfat16)				/* setup_hd() refuses it, but after the FATs */
+		xform_alert(1,CP_COMPAT_ALERT);	/* and the root had been zeroed */
 	else if (zero_fats_and_root() < 0)
 		xform_alert(1,GEN_OPFAIL_ALERT);
 	else if (setup_hd() >= 0) {
@@ -195,11 +197,15 @@ char pbuff[MAX_PATHNAME], pathsearch[MAX_PATHNAME], fromfile[MAX_PATHNAME];
 	/*
 	 *	first, copy any subdirectories
 	 */
-	ret = Fsfirst(pathsearch,FA_SUBDIR);
+	ret = Fsfirst(pathsearch,FA_SUBDIR|FA_HIDDEN|FA_SYSTEM);	/* hidden and system folders too */
 	while (ret >= 0) {
 		if (dta.fattr & FA_SUBDIR) {
 			if (strcmp(dta.name,".") && strcmp(dta.name,"..")) {
 				sprintf(pbuff,"%s\\%s",path,dta.name);
+				if (dirlevel+2 >= MAX_DIR_DEPTH) {	/* dirlist[] is full */
+					xform_alert(1,GEN_OPFAIL_ALERT);
+					return -1;
+				}
 				if ((rc=mydcreate(&dta,&dirlist[dirlevel],&dirlist[dirlevel+1])) < 0) {
 					if (rc == OUT_OF_SPACE)
 						error(-1L,DISKFULL,"");
@@ -229,6 +235,10 @@ char pbuff[MAX_PATHNAME], pathsearch[MAX_PATHNAME], fromfile[MAX_PATHNAME];
 		}
 		sprintf(fromfile,"%s\\%s",path,dta.name);
 
+		if ((dirlevel == 0) && (curdir->offset >= dpb.rdb)) {	/* root of the destination is full */
+			error(-1L,DISKFULL,"");
+			return -1;
+		}
 		if ((curdir->offset == dpb.bpc) && (dirlevel != 0)) {
 			if ((curdir->xtradir=calloc(1,sizeof(DIRLIST))) == NULL) {
 				error(sizeof(DIRLIST),MEMALLOC,"");
@@ -610,6 +620,8 @@ DIRLIST *tempd;
 	tempd = parent;
 	while(tempd->xtradir)
 		tempd = tempd->xtradir;
+	if ((parent == &dirlist[0]) && (tempd->offset >= dpb.rdb))	/* root of the destination is full */
+		return OUT_OF_SPACE;
 	if ((tempd->offset == dpb.bpc) && (dirlevel != 0)) {
 		if (!run)				/* no clusters available to extend directory ... */
 			return OUT_OF_SPACE;
@@ -760,7 +772,7 @@ char pbuff[MAX_PATHNAME], pathsearch[MAX_PATHNAME];
 
 	sprintf(pathsearch,"%s\\*.*",path);
 	Fsetdta(&dta);
-	ret = Fsfirst(pathsearch,FA_SUBDIR);
+	ret = Fsfirst(pathsearch,FA_SUBDIR|FA_HIDDEN|FA_SYSTEM);	/* hidden and system folders too */
 	while (ret >= 0) {
 		if (dta.fattr & FA_SUBDIR) {
 			if (strcmp(dta.name,".") && strcmp(dta.name,"..")) {

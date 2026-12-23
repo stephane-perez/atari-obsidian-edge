@@ -209,6 +209,12 @@ int rc;
 		doing_opt = 0;				/* probably unnecessary */
 		return -1;
 	}
+	if (medic_too_deep()) {			/* Medic skipped folders: dirlist[] would overflow here */
+		xform_alert(1,GEN_OPFAIL_ALERT);
+		force_update(-1);
+		doing_opt = 0;
+		return -1;
+	}
 
 	toggle_bottom(BDOOPT);
 	doing_opt = 1;					/* flag for bpb with DATAlite */
@@ -400,6 +406,8 @@ DIRENTRY *temp;
 	if (setup_compress_dir(0,temp) < 0)				//MAGNUM
 		return -1;
 
+	newfat[0] = fat16[0];			/* keep the media byte entries: they were */
+	newfat[1] = fat16[1];			/* written as zeros */
 	if (dpb.isfat16) {				/* fat16 */
 		fat12 = (char *)newfat;
 		newfat = NULL;
@@ -990,6 +998,12 @@ int i, rc;
 		doing_opt = 0;				/* probably not necessary */
 		return -1;
 	}
+	if (medic_too_deep()) {			/* Medic skipped folders: dirlist[] would overflow here */
+		xform_alert(1,GEN_OPFAIL_ALERT);
+		force_update(-1);
+		doing_opt = 0;
+		return -1;
+	}
 
 	if (opt.visual) {
 		if (do_diskmap() < 0)
@@ -1163,6 +1177,8 @@ static char title[MAX_DISPLAYSIZE];	/* static because it's a window title */
 	if (setup_defrag_dir(0,dirend) < 0)
 		return -1;
 
+	newfat[0] = fat16[0];			/* keep the media byte entries: they were */
+	newfat[1] = fat16[1];			/* written as zeros */
 	if (dpb.isfat16) {				/* fat16 */
 		free(fat16);
 		fat12 = (char *)newfat;

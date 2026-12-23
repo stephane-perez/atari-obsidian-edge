@@ -51,6 +51,12 @@ with GCC (`m68k-atari-mint`) and libcmini. See `README.md` (layout: `src/edge`, 
 - VFAT long names (`lfn.c`): a run of `$0F` entries followed by the 8.3 entry
   whose checksum matches is one unit; `sort_units()` moves it as a whole.
 - `src/dmirror/dmirror.c` duplicates much of `medic1.c`/`opt2.c` (fix both).
+- Directory walks: test folders with `attr & FA_SUBDIR` (never `==`), the
+  label with `is_volume()`, and stop at the end of the buffer. FreeMiNT
+  returns a size for folders in the DTA (`Fsfirst`): a folder entry, `.` and
+  `..` always get size 0. A code review of December 2026 (list of what was
+  fixed in `CHANGELOG.md`, what is left in the issue "Code review") found
+  most bugs in code paths for disks written by other systems.
 - Lattice `fopen(..., "ra")` removed CRs; the GCC libraries do not.
 
 ## Processors
@@ -119,7 +125,8 @@ with GCC (`m68k-atari-mint`) and libcmini. See `README.md` (layout: `src/edge`, 
   `is_foreign_root_sector()` / `refuse_foreign_disk()` in part1.c. F32
   partitions are protected in the editor: `is_kept_f32()` before sector 0
   is written, and `rebuild()` only formats GEM/BGM partitions.
-- **Partition layout**: boot sector (logical 0) | reserved | FAT #1 | FAT #2 |
+- **Partition layout** (only one reserved sector is accepted, `load_mybpb()`
+  refuses the others: the code reads FAT #1 at sector 1): boot sector (logical 0) | reserved | FAT #1 | FAT #2 |
   root directory (fixed size) | data area (clusters from number 2). FAT n at
   `res + n·spf`, root at `res + nfat·spf`, data at that + root sectors
   (`dpb.firstd`). Control sectors = everything before the data area.
@@ -144,7 +151,7 @@ with GCC (`m68k-atari-mint`) and libcmini. See `README.md` (layout: `src/edge`, 
   dot), attribute (`0x01` RO, `0x02` hidden, `0x04` system, `0x08` volume,
   `0x10` directory, `0x20` archive; `0x0F` = VFAT long name), 10 reserved
   bytes (`0x0C`; VFAT systems store creation time, access date, high cluster
-  there: Medic counts non-zero as one "garbage" point), time `0x16`, date
+  there: Medic no longer counts them as garbage), time `0x16`, date
   `0x18`, first cluster `0x1A` (16-bit), size `0x1C` (32-bit), all
   little-endian. Deleted: first byte `$E5` (FAT chain cleared; Undelete
   guesses consecutive free clusters, or uses the Mirror FAT). Subdirectories
